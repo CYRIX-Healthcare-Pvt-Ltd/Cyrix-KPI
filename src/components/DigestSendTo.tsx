@@ -25,8 +25,9 @@ export default function DigestSendTo({ to, value, onTo, onChange, hue = '#7c3aed
   const chosen = to === 'chosen'
   // One of the four ways a post (the user, 2 Nov: "it should able to choose any of the 4, not more than that"):
   // another way starts the choice afresh. Blank until one is chosen (the user, 6 Nov: "default dropedown should be blank").
-  const [way, setWay] = useState<Way>(value.fns.length ? 'fns' : value.mgrs.length ? 'mgrs' : value.ecodes.length ? 'people' : value.direct.length ? 'direct' : '')
-  const pickWay = (k: Way) => { if (k === way) return; setWay(k); setUpload(null); onChange({ direct: [], fns: [], mgrs: [], ecodes: [], exclude: value.exclude }) }
+  const [way, setWay] = useState<Way>(value.fns.length ? 'fns' : value.mgrs.length ? 'mgrs' : value.direct.length ? 'direct' : value.ecodes.length ? 'people' : '')
+  // The people added by hand stay when the way changes (the user, 30 Nov: "i wanted to add some custom persons also").
+  const pickWay = (k: Way) => { if (k === way) return; setWay(k); setUpload(null); onChange({ direct: [], fns: [], mgrs: [], ecodes: value.ecodes, exclude: value.exclude }) }
   const { data: opts } = useQuery({
     queryKey: ['digest_audience_options'],
     enabled: chosen,
@@ -156,6 +157,14 @@ export default function DigestSendTo({ to, value, onTo, onChange, hue = '#7c3aed
                   {upload.unknown.length > 0 && <span className="text-cyrixRed-600"> · Not found: {upload.unknown.slice(0, 10).join(', ')}{upload.unknown.length > 10 ? ` +${upload.unknown.length - 10}` : ''}</span>}
                 </p>
               )}
+            </div>
+          )}
+          {/* A team or function plus some people by hand (the user, 30 Nov). */}
+          {way && way !== 'people' && (
+            <div>
+              <span className="label">Also add people</span>
+              <MultiPick id="dg-to-extra" value={value.ecodes} onChange={ecodes => onChange({ ...value, ecodes })} placeholder="Name or E-code"
+                options={people.map(p => ({ value: p.ecode, label: p.name, hint: p.ecode }))} />
             </div>
           )}
           <p className="text-sm font-semibold text-ink-900">
