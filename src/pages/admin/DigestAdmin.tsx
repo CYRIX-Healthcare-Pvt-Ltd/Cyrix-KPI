@@ -720,7 +720,8 @@ export default function DigestAdmin() {
         )}
 
         <div className={clsx('min-w-0', !(d.kind === 'poll' || ASKS(d.kind) || (d.kind !== 'vacancy' && d.kind !== 'meeting')) && 'lg:col-span-2')}>
-        <DigestSendTo to={d.to} value={{ direct: d.direct, fns: d.fns, mgrs: d.mgrs, ecodes: d.ecodes, exclude: d.exclude }}
+        {/* Keyed by post: opened for editing, it starts from that post's choice (the user, 30 Nov: "where is the persons to go?"). */}
+        <DigestSendTo key={d.id ?? 'new'} to={d.to} value={{ direct: d.direct, fns: d.fns, mgrs: d.mgrs, ecodes: d.ecodes, exclude: d.exclude }}
           onTo={to => set({ to })} onChange={a => set(a)} hue={solid(d.color)} />
         </div>
         </div>
