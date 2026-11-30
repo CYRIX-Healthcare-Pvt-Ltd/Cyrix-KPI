@@ -69,6 +69,8 @@ export const appVideoPath = (url: string): string | null => {
   const m = url.trim().match(/^(?:https?:\/\/app\.cyrix\.in)?(\/videos\/[A-Za-z0-9._-]+\.(?:mp4|webm))$/)
   return m ? m[1] : null
 }
+/** The kinds that can carry a video: a Video post must, these may (0317; the user, 30 Nov). */
+export const VIDEO_KINDS = new Set(['video', 'news', 'announcement', 'alert', 'notice', 'vacancy'])
 /** What a Video post keeps: the YouTube id or the app's video path. */
 export const videoOf = (url: string): string | null => youTubeId(url) ?? appVideoPath(url)
 /** Minutes before a meeting that Join opens (0185; the user: "if I want to keep 30 mins before then I can customise it"). */
@@ -282,8 +284,8 @@ export default function DigestAdmin() {
         const { error: je } = await supabase.rpc('digest_set_join_early', { p_id: id, p_minutes: d.joinEarly })
         if (je) throw new Error(friendlyError(je))
       }
-      if (d.kind === 'video') {
-        const { error: ye } = await supabase.rpc('digest_set_video', { p_id: id, p_video_id: videoOf(d.video) })
+      if (VIDEO_KINDS.has(d.kind) && (d.kind === 'video' || d.video.trim() || d.id)) {
+        const { error: ye } = await supabase.rpc('digest_set_video', { p_id: id, p_video_id: videoOf(d.video) ?? '' })
         if (ye) throw new Error(friendlyError(ye))
       }
       if (d.kind === 'form') {
@@ -429,7 +431,7 @@ export default function DigestAdmin() {
     if (d.options.filter(o => o.trim()).length < 2) missing.push('two options')
     if (!d.closes) missing.push('Closes')
   }
-  if (d.kind === 'video' && !videoOf(d.video)) missing.push('Video link')
+  if ((d.kind === 'video' || (VIDEO_KINDS.has(d.kind) && d.video.trim())) && !videoOf(d.video)) missing.push('Video link')
   if (d.kind === 'form') {
     if (!d.questions.length || d.questions.some(q => !q.label.trim())) missing.push('every question')
     if (d.questions.some(q => (q.subs ?? []).some(sq => !sq.label.trim()))) missing.push('every sub-question')
@@ -464,7 +466,7 @@ export default function DigestAdmin() {
     vac_location: d.kind === 'vacancy' ? d.vloc.trim() || null : null,
     apply_by: d.kind === 'vacancy' ? d.vby || null : null,
     apply_link: d.kind === 'vacancy' ? d.vlink.trim() || null : null,
-    join_early: d.joinEarly, video_id: d.kind === 'video' ? videoOf(d.video) : null,
+    join_early: d.joinEarly, video_id: VIDEO_KINDS.has(d.kind) ? videoOf(d.video) : null,
   }
 
   return (
@@ -576,10 +578,10 @@ export default function DigestAdmin() {
           </div>
         )}
 
-        {d.kind === 'video' && (
+        {VIDEO_KINDS.has(d.kind) && (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
             <div>
-              <label className="label" htmlFor="dg-video">Video link <span className="text-cyrixRed-600" aria-hidden>*</span></label>
+              <label className="label" htmlFor="dg-video">Video link{d.kind === 'video' && <> <span className="text-cyrixRed-600" aria-hidden>*</span></>}</label>
               <input id="dg-video" className="input" value={d.video} onChange={e => set({ video: e.target.value })} placeholder="https://youtu.be/… or https://app.cyrix.in/videos/…" />
             </div>
             {youTubeId(d.video) && (
