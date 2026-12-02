@@ -11,6 +11,7 @@ import DigestAdmin from './DigestAdmin'
 import AdminsTab from './AdminsTab'
 import PlatformAdmin from './PlatformAdmin'
 import ModuleSummary from './ModuleSummary'
+import CalAdmin from './CalAdmin'
 import { SortHeader } from '@/components/ui'
 import { ReviveLabAccess } from '@/pages/admin/ReviveLabAccess'
 import CyraAccess from '@/pages/admin/CyraAccess'
@@ -1583,10 +1584,10 @@ function BemmpTab() {
 
   // Sub-tabs (the user, 11 Nov): BEMMP's own access, then each sub-module's settings.
   // The sub-tab is in the address too, so a reload stays on it (the user, 25 Nov).
-  type BemmpSub = 'access' | 'qt' | 'makers' | 'templates'
+  type BemmpSub = 'access' | 'qt' | 'makers' | 'templates' | 'cal'
   const [sub, setSubState] = useState<BemmpSub>(() => {
     const v = new URLSearchParams(window.location.search).get('sub')
-    return (['access', 'qt', 'makers', 'templates'].includes(v ?? '') ? v : 'access') as BemmpSub
+    return (['access', 'qt', 'makers', 'templates', 'cal'].includes(v ?? '') ? v : 'access') as BemmpSub
   })
   const setSub = (v: BemmpSub) => {
     setSubState(v)
@@ -1603,7 +1604,7 @@ function BemmpTab() {
 
   const subTabs = (
     <div className="flex gap-1.5 overflow-x-auto">
-      {([['access', 'Access'], ['qt', 'Quotation tracker'], ['makers', 'Quotation makers'], ['templates', 'Templates']] as const).map(([id, label]) => (
+      {([['access', 'Access'], ['qt', 'Quotation tracker'], ['makers', 'Quotation makers'], ['templates', 'Templates'], ['cal', 'Calibration']] as const).map(([id, label]) => (
         <button key={id} type="button" aria-pressed={sub === id} onClick={() => setSub(id)}
           className={clsx('badge shrink-0 cursor-pointer px-3 py-1.5 text-sm transition-colors',
             sub === id ? 'bg-ink-900 text-onInk' : 'bg-ink-100 text-ink-500 hover:bg-ink-200')}>
@@ -1617,6 +1618,8 @@ function BemmpTab() {
    * Quotation makers (BEMMP 0060/0061; the user, 16 Nov: "only sw admin need that access, move to sw admin"): people who
    * only make quotations, not in the tracker's workflow. Given here by E-code; they get BEMMP with the Quotations page.
    */
+  if (sub === 'cal') return <CalAdmin header={subTabs} />
+
   if (sub === 'templates') return (
     <div className="space-y-5">
       <div>
