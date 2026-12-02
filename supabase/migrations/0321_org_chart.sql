@@ -16,6 +16,8 @@
 -- flags. Active employee accounts only; admin, test and the known test
 -- codes are left out.
 --
+-- Applied to Mumbai 2 Dec 2026, 10:40 PM IST (ledger row added).
+--
 -- Photos are a separate call (org_faces) for the cards on screen, so the
 -- tree itself stays small (~1,200 short rows) instead of carrying every
 -- data-URL avatar.
