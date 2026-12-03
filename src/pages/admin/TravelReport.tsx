@@ -210,14 +210,14 @@ export default function TravelReport() {
 
       {isLoading ? <PageLoader /> : error ? <Alert kind="error">{(error as Error).message}</Alert> : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-            <div className="col-span-2 sm:col-span-1"><StatTile tone="brand" label="Extra over map" value={<span className={pctTone(extraPct(t.map, t.claimed))}>{pctText(extraPct(t.map, t.claimed))}</span>} /></div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7 [&_.card>p:nth-child(2)]:whitespace-nowrap [&_.card>p:nth-child(2)]:text-lg [&_.card>p:nth-child(2)]:xl:text-xl">
+            <div className="col-span-2 grid sm:col-span-1"><StatTile tone="brand" label="Extra over map" value={<span className={pctTone(extraPct(t.map, t.claimed))}>{pctText(extraPct(t.map, t.claimed))}</span>} /></div>
             <StatTile label="Map km" value={kmText(t.map)} />
             <StatTile label="Claimed km" value={kmText(t.claimed)} />
             <StatTile label="Extra km" value={kmText(t.claimed - t.map)} />
             <StatTile label="Extra ₹" value={rupee(t.extra)} />
             <StatTile label="Claimed ₹" value={rupee(t.amt)} />
-            <StatTile label="Other road" value={t.ln ? <>{kmText(t.lk)} <span className="text-base font-semibold text-amber-700">{pctText(longerPct(t.lk, t.lq))}</span></> : '—'} sub={t.ln ? `${t.ln} ${t.ln === 1 ? 'ride' : 'rides'}` : undefined} />
+            <StatTile label="Other road" value={t.ln ? <>{kmText(t.lk)} <span className="text-sm font-semibold text-amber-700">{pctText(longerPct(t.lk, t.lq))}</span></> : '—'} sub={t.ln ? `${t.ln} ${t.ln === 1 ? 'ride' : 'rides'}` : undefined} />
           </div>
 
           {!shown.length ? (
