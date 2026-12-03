@@ -5,7 +5,7 @@ import { day, esc, page, rupees } from './more.ts'
   one mail, named in it — copies to the one who approved, each one's reporting manager, the Travel Desk, their cost
   centre's coordinator and the Mail copies ticked for deputation; the approval letter attached.
 */
-export type DutyPerson = { name: string; ecode: string; email: string | null; manager_name: string | null; manager_email: string | null; coord_email: string | null }
+export type DutyPerson = { name: string; ecode: string; email: string | null; manager_name: string | null; manager_email: string | null; coord_email: string | null; chain_emails?: string[] | null }
 export type DutyRow = {
   id: string; ids: string[]; name: string; place: string; from_day: string; to_day: string; da: number | string
   letter_path: string | null; letter_name: string | null; assigned: boolean; by_name: string | null; by_email: string | null
@@ -17,7 +17,7 @@ const iso = (s: string) => s.slice(0, 10)
 
 export function dutyTo(r: DutyRow) {
   const to = [...new Set(r.people.map(p => clean(p.email)).filter((x): x is string => !!x))]
-  const cc = [...new Set([clean(r.by_email), ...r.people.flatMap(p => [clean(p.manager_email), clean(p.coord_email)]),
+  const cc = [...new Set([clean(r.by_email), ...r.people.flatMap(p => [clean(p.manager_email), clean(p.coord_email), ...(p.chain_emails ?? []).map(clean)]),
     ...(r.desk_emails ?? []).map(clean), ...(r.copy_emails ?? []).map(clean)].filter((x): x is string => !!x && !to.includes(x)))]
   return to.length ? { to, cc } : { to: cc.slice(0, 1), cc: cc.slice(1) }
 }
