@@ -1351,6 +1351,8 @@ const CONTRACTS: { id: string; label: string }[] = [
   // Care 360 module (BEMMP 62756ae, 25 Nov): two contracts under one tile.
   { id: 'c360', label: 'Care 360' },
   { id: 'pvt', label: 'Private Service' },
+  // Given per person like Care 360 (BEMMP 0107; the user, 3 Dec); roles on the Calibration sub-tab.
+  { id: 'cal', label: 'Calibration' },
 ]
 
 /** BEMMP's Quotation tracker (BEMMP 0015, 0027; the user, 11 Nov): one role each, engineers under a Team Lead. */
