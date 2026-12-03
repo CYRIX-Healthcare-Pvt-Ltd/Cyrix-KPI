@@ -14,7 +14,7 @@ type Status = 'new' | 'seen' | 'done'
 interface Row {
   id: string; ecode: string; name: string; function_name: string | null; page: string | null; note: string | null
   audio_path: string | null; seconds: number | null; device: string | null; status: Status; created_at: string
-  done_at: string | null; done_by: string | null
+  done_at: string | null; done_by: string | null; reply: string | null; reply_at: string | null; reply_by: string | null
 }
 const LABEL: Record<Status, string> = { new: 'New', seen: 'Seen', done: 'Done' }
 const CHIP: Record<Status, string> = {
@@ -84,6 +84,17 @@ export default function TravelFeedback() {
     await qc.invalidateQueries({ queryKey: ['te_feedback_new'] })
   }
 
+  // One reply per feedback (te_0183, the user 3 Dec); sending it marks it Done and rings the person's bell.
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const reply = async (id: string) => {
+    setErr(null)
+    const { error } = await supabase.rpc('te_feedback_reply', { p_id: id, p_reply: drafts[id] ?? '' })
+    if (error) { setErr({ id, text: friendlyError(error) }); return }
+    setDrafts(d => { const n = { ...d }; delete n[id]; return n })
+    await qc.invalidateQueries({ queryKey: ['te_feedback'] })
+    await qc.invalidateQueries({ queryKey: ['te_feedback_new'] })
+  }
+
   if (isLoading) return <PageLoader />
   if (error) return <Alert kind="error">{(error as Error).message}</Alert>
   return (
@@ -122,13 +133,23 @@ export default function TravelFeedback() {
                     {[pageName(r.page), r.audio_path ? mmss(r.seconds) : 'Typed', when(r.created_at), phone(r.device)].filter(Boolean).join(' · ')}
                   </p>
                   {r.note && <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-ink-50 px-2.5 py-1.5 text-sm text-ink-800">{r.note}</p>}
-                  {r.status === 'done' && r.done_by && <p className="mt-1 text-xs text-emerald-700">Done by {r.done_by}</p>}
+                  {r.reply ? (
+                    <div className="mt-2 border-l-[3px] border-cyrixRed-500 pl-2">
+                      <p className="text-xs text-ink-500">Reply by {r.reply_by}{r.reply_at ? ` · ${when(r.reply_at)}` : ''}</p>
+                      <p className="whitespace-pre-wrap text-sm text-ink-800">{r.reply}</p>
+                    </div>
+                  ) : r.status === 'done' && r.done_by && <p className="mt-1 text-xs text-emerald-700">Done by {r.done_by}</p>}
                 </div>
               </div>
-              {r.status !== 'done' && (
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button type="button" disabled={r.status === 'seen'} onClick={() => void set(r.id, 'seen')} className="btn-secondary">Seen</button>
-                  <button type="button" onClick={() => void set(r.id, 'done')} className="btn-primary">Done</button>
+              {!r.reply && (
+                <textarea value={drafts[r.id] ?? ''} onChange={e => setDrafts(d => ({ ...d, [r.id]: e.target.value }))}
+                  placeholder={`Reply to ${r.name.split(' ')[0]}`} rows={2} maxLength={1000} className="input mt-3 w-full" />
+              )}
+              {!r.reply && (
+                <div className={clsx('mt-2 grid gap-2', r.status === 'done' ? 'grid-cols-1' : 'grid-cols-3')}>
+                  {r.status !== 'done' && <button type="button" disabled={r.status === 'seen'} onClick={() => void set(r.id, 'seen')} className="btn-secondary">Seen</button>}
+                  {r.status !== 'done' && <button type="button" onClick={() => void set(r.id, 'done')} className="btn-secondary">Done</button>}
+                  <button type="button" disabled={!(drafts[r.id] ?? '').trim()} onClick={() => void reply(r.id)} className="btn-primary">Send reply</button>
                 </div>
               )}
               {err?.id === r.id && <p role="alert" className="mt-2 text-sm font-medium text-cyrixRed-700">{err.text}</p>}
