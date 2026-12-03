@@ -105,7 +105,7 @@ const pctText = (v: number | null) => (v == null ? '—' : `${v > 0.05 ? '+' : '
 const pctTone = (v: number | null) => (v == null || v <= 10 ? 'text-ink-900' : v <= 25 ? 'text-amber-700' : 'text-cyrixRed-700')
 /** How much longer the roads picked were than Google's quickest on the same rides (the user, 23 Nov). */
 const longerPct = (km: number, quick: number) => (quick > 0 ? (km / quick) * 100 : null)
-const MODE: Record<string, string> = { bike: 'Bike', car: 'Car', bus: 'Bus', train: 'Train', metro: 'Metro', auto: 'Auto', taxi: 'Taxi · Car', taxi_bike: 'Taxi · Bike', flight: 'Flight' }
+const MODE: Record<string, string> = { bike: 'Bike', car: 'Car', bus: 'Bus', train: 'Train', metro: 'Metro', auto: 'Auto', taxi: 'Taxi · Car', taxi_bike: 'Taxi · Bike', flight: 'Flight', walk: 'Walk', with: 'With colleague' }
 
 export default function TravelReport() {
   const [period, setPeriod] = useState<Period>('all')

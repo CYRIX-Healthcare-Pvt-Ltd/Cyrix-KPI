@@ -24,6 +24,8 @@ const MODE_LOOK: Record<string, { label: string; color: string; bg: string; fg: 
   taxi: { label: 'Taxi · Car', color: '#374151', bg: '#E5E7EB', fg: '#111827' },
   taxi_bike: { label: 'Taxi · Bike', color: '#0D9488', bg: '#CCFBF1', fg: '#134E4A' },
   flight: { label: 'Flight', color: '#92400E', bg: '#FDE7D3', fg: '#7C2D12' },
+  walk: { label: 'Walk', color: '#65A30D', bg: '#ECFCCB', fg: '#365314' },
+  with: { label: 'With colleague', color: '#0891B2', bg: '#CFFAFE', fg: '#164E63' },
 }
 const PER_KM = new Set(['bike', 'car'])
 const rupee = (v: number | null | undefined) => (v == null ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`)
