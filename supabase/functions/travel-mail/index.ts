@@ -4,6 +4,7 @@ import { recipients, words, type AdvanceRow } from './words.ts'
 import { vehicleWords, type VehicleRow } from './vehicle.ts'
 import { managerWords, type ManagerRow } from './manager.ts'
 import { claimWords, claimsWords, depWords, copiesTo, type ClaimRow, type DepRow } from './more.ts'
+import { dutyTo, dutyWords, type DutyRow } from './duty.ts'
 
 /**
  * Travel Expense's mail: an expense advance the Travel Desk has approved, to the person with copies to their
@@ -21,6 +22,7 @@ import { claimWords, claimsWords, depWords, copiesTo, type ClaimRow, type DepRow
  */
 
 const APP = Deno.env.get('APP_BASE_URL') ?? 'https://app.cyrix.in'
+const encodeBase64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s) }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 Deno.serve(async req => {
@@ -105,6 +107,27 @@ Deno.serve(async req => {
         failed++
         await fail((e as Error).message)
       }
+    }
+  }
+  // A special duty assigned or approved (te_0189): one mail a batch, the letter attached.
+  const { data: dd, error: de } = await db.rpc('te_duty_mail_claim', { p_limit: 10 })
+  for (const r of de ? [] : (dd ?? []) as DutyRow[]) {
+    more += r.ids.length
+    const fail = (msg: string) => db.rpc('te_duty_mail_failed', { p_ids: r.ids, p_error: msg })
+    const { to, cc } = dutyTo(r)
+    if (!to.length) { noAddress++; await fail('No work email for the engineers, managers or the Travel Desk'); continue }
+    if (sent + failed > 0) await new Promise(res => setTimeout(res, 2000))
+    try {
+      const attachments: Array<{ name: string; type: string; base64: string }> = []
+      if (r.letter_path) {
+        const { data: blob } = await db.storage.from('te-letters').download(r.letter_path)
+        if (blob) attachments.push({ name: r.letter_name ?? r.letter_path.split('/').pop()!, type: blob.type || 'application/octet-stream', base64: encodeBase64(new Uint8Array(await blob.arrayBuffer())) })
+      }
+      await sendMail(db as never, { to, cc, ...dutyWords(r, APP), ...(attachments.length ? { attachments } : {}) })
+      sent++
+    } catch (e) {
+      failed++
+      await fail((e as Error).message)
     }
   }
   return json({ claimed: rows.length + vrows.length + mrows.length + more, sent, failed, noAddress })
