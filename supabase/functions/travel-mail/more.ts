@@ -53,7 +53,7 @@ export function page(o: { first: string; lead: string; tag: string; big: string;
   <table style="width:100%;border-collapse:collapse;margin-bottom:16px">${o.lines.map(([k, v]) => row(k, v)).join('')}</table>
   ${o.note ? `<div style="background:#F1EFE8;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:16px;white-space:pre-wrap">${esc(o.note)}</div>` : ''}
   <a href="${o.link}" style="display:inline-block;background:#2C2C2A;color:#F1EFE8;text-decoration:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600">${esc(o.button)}</a>
-  <p style="margin:20px 0 0;font-size:12px;color:#888780">${esc(o.copies)}</p>
+  ${o.copies ? `<p style="margin:20px 0 0;font-size:12px;color:#888780">${esc(o.copies)}</p>` : ''}
 </div></body></html>`
 }
 

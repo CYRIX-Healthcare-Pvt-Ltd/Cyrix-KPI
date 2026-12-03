@@ -48,9 +48,10 @@ export function dutyWords(r: DutyRow, app = 'https://app.cyrix.in') {
 <tr><td style="color:#888780;padding:5px 0">Engineer</td><td style="color:#888780;padding:5px 0">Reporting manager</td></tr>
 ${r.people.map(p => `<tr style="border-top:1px solid #D3D1C7"><td style="padding:6px 0">${esc(p.name)} (${esc(p.ecode)})</td><td style="padding:6px 0">${esc(p.manager_name ?? '—')}</td></tr>`).join('')}
 </table>`
-  const copies = `Sent to ${one ? one.name : 'each engineer'}, with copies to ${by}, the reporting managers, the Travel Desk and the project coordinators.`
+  // No "Sent to … with copies to …" line: To and Cc already say it (the user, 3 Dec).
+  const copies = ''
   const text = [one ? `Dear ${one.name.split(' ')[0]},` : 'Dear all,', '', lead, '',
     ...(one ? [] : [...r.people.map(p => `${p.name} (${p.ecode}) · ${p.manager_name ?? '—'}`), '']),
-    ...lines.map(([k, v]) => `${k}: ${v}`), '', `Open Special duty: ${link}`, '', copies].join('\n')
+    ...lines.map(([k, v]) => `${k}: ${v}`), '', `Open Special duty: ${link}`].join('\n')
   return { subject, text, html: page({ first: one ? one.name.split(' ')[0] : 'all', lead, tag: 'SPECIAL DUTY', big: r.name, small: `${r.place} · ${range} · ${da} a day`, lines, link, button: 'Open Special duty', copies, table }) }
 }
