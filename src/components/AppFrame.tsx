@@ -269,7 +269,8 @@ export default function AppFrame({
       {switcher && <Switcher app={app} pages={items.map(i => ({ to: i.to, label: i.label, icon: i.icon }))} onClose={() => setSwitcher(false)} />}
       <Notifier />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-surface pb-[env(safe-area-inset-bottom,0px)] lg:hidden print:hidden">
+      {/* One page (SW Admin): no phone bar either — its own section picker sits at the bottom (the user, 7 Dec). */}
+      {items.length > 1 && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-surface pb-[env(safe-area-inset-bottom,0px)] lg:hidden print:hidden">
         <div className="grid" style={{ gridTemplateColumns: `repeat(${onBar.length + 1}, minmax(0, 1fr))` }}>
           {onBar.map(item => (
             <NavLink
@@ -305,7 +306,7 @@ export default function AppFrame({
             </a>
           )}
         </div>
-      </nav>
+      </nav>}
     </div>
   )
 }
