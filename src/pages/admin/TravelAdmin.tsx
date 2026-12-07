@@ -44,7 +44,8 @@ type AdminData = {
   purposes: Array<{ id: number; label: string; gives_da: boolean; is_active: boolean; photo_needed: boolean; needs_ticket: boolean }>
   expense_kinds: Array<{ id: number; label: string; role: string | null; bill_always: boolean; is_active: boolean }>
   projects: Array<{ id: number; label: string; is_active: boolean }>
-  coordinators: Array<{ ecode: string; name: string; coordinator_ecode: string; coordinator: string }>
+  coordinators: Array<{ cost_centre: string; coordinator_ecode: string; coordinator: string; people: number }>
+  cost_centres: Array<{ name: string; people: number }>
   desk: Array<{ ecode: string; name: string }>
   /** SW Admin, who alone deletes claims (te_0028). */
   sw?: boolean
@@ -66,7 +67,7 @@ const POLICY_GROUPS: Array<{ title: string; items: Array<[string, string]> }> = 
   { title: 'Auto fare', items: [['auto_per_km', '₹ a km'], ['auto_min_fare', 'Minimum, ₹'], ['auto_min_km', 'Minimum covers, km']] },
   { title: 'Dates', items: [['submit_by_day', 'Submit by day of next month'], ['claim_within_days', 'Claim a day within, days'], ['late_pct', 'Late deduction, % (1, 2, 3 months)']] },
   // Home (Travel te_0159; the user, 14 Nov: "add Home circle")
-  { title: 'Home', items: [['home_changes_month', 'Changes a month'], ['home_km', 'Circle, km']] },
+  { title: 'Home', items: [['home_changes_month', 'Changes a month'], ['home_km', 'Circle, km'], ['start_accuracy_m', 'Start my day within, m']] },
 ]
 const POLICY: Array<[string, string]> = POLICY_GROUPS.flatMap(g => g.items.map(([k, l]) => [k, `${g.title}: ${l}`] as [string, string]))
 
@@ -131,7 +132,7 @@ export function TravelAdmin() {
       {tab === 'purposes' && <div className="space-y-4"><Purposes list={data.purposes} call={call} sw={!!data.sw} /><ExpenseKinds list={data.expense_kinds ?? []} call={call} sw={!!data.sw} /></div>}
       {tab === 'photos' && data.sw && <VisitPhotoSettings policy={data.policy} purposes={data.purposes} call={call} />}
       {tab === 'projects' && <Projects list={data.projects} call={call} />}
-      {tab === 'coord' && <Coordinators list={data.coordinators} call={call} />}
+      {tab === 'coord' && <Coordinators list={data.coordinators} centres={data.cost_centres ?? []} call={call} />}
       {tab === 'desk' && <Desk list={data.desk} call={call} />}
       {tab === 'copies' && data.sw && <MailCopies />}
       {tab === 'places' && <LearnedPlaces />}
@@ -392,24 +393,39 @@ function Purposes({ list, call, sw }: { list: AdminData['purposes']; call: Call;
   )
 }
 
-function Coordinators({ list, call }: { list: AdminData['coordinators']; call: Call }) {
-  const [e, setE] = useState(''), [k, setK] = useState('')
+// Per cost centre since te_0063, as in the Travel app (the user, 1 Dec: "which project? how app knows only klbemmp").
+function Coordinators({ list, centres, call }: { list: AdminData['coordinators']; centres: AdminData['cost_centres']; call: Call }) {
+  const [cc, setCc] = useState(''), [k, setK] = useState('')
+  const [err, setErr] = useState<{ at: string; text: string; n: number } | null>(null)
+  const run = async (at: string, args: Record<string, unknown>, done: string) => {
+    const e = await call('te_set_cost_centre_coordinator', args, done, true)
+    if (e) setErr(x => ({ at, text: e, n: (x?.n ?? 0) + 1 }))
+    else { setErr(null); if (at === 'set') { setCc(''); setK('') } }
+  }
+  const free = centres.filter(c => !list.some(x => x.cost_centre.toLowerCase() === c.name.toLowerCase()))
   return (
     <div className="card space-y-2 p-4">
       {list.length === 0 && <p className="text-sm text-ink-500">No coordinators set. Claims go from the manager straight to the Travel Desk.</p>}
       {list.map(c => (
-        <div key={c.ecode} className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium text-ink-900">{c.name} <span className="text-ink-500">{c.ecode}</span></span>
-          <span className="text-ink-400">→ coordinator</span>
-          <span className="font-medium text-ink-900">{c.coordinator} <span className="text-ink-500">{c.coordinator_ecode}</span></span>
-          <button type="button" className="btn-icon text-cyrixRed-600" aria-label="Remove" onClick={() => void call('te_set_coordinator', { p_ecode: c.ecode, p_coordinator: '' }, 'Removed.')}><Trash2 className="h-4 w-4" /></button>
+        <div key={c.cost_centre} className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium text-ink-900">{c.cost_centre} <span className="text-ink-500">· {c.people} {c.people === 1 ? 'person' : 'people'}</span></span>
+            <span className="text-ink-400">→ coordinator</span>
+            <span className="font-medium text-ink-900">{c.coordinator} <span className="text-ink-500">{c.coordinator_ecode}</span></span>
+            <button type="button" className="btn-icon text-cyrixRed-600" aria-label="Remove" onClick={() => void run(c.cost_centre, { p_cost_centre: c.cost_centre, p_coordinator: '' }, 'Removed.')}><Trash2 className="h-4 w-4" /></button>
+          </div>
+          {err?.at === c.cost_centre && <Alert key={err.n} kind="error">{err.text}</Alert>}
         </div>
       ))}
       <div className="flex flex-wrap gap-2 pt-2">
-        <input className="input w-36" placeholder="Employee E-code" value={e} onChange={x => setE(x.target.value)} />
+        <select className="input w-56" value={cc} onChange={x => setCc(x.target.value)} aria-label="Cost centre">
+          <option value="">Cost centre…</option>
+          {free.map(c => <option key={c.name} value={c.name}>{c.name} · {c.people}</option>)}
+        </select>
         <input className="input w-40" placeholder="Coordinator E-code" value={k} onChange={x => setK(x.target.value)} />
-        <button type="button" className="btn-secondary" disabled={!e.trim() || !k.trim()} onClick={() => { void call('te_set_coordinator', { p_ecode: e, p_coordinator: k }); setE(''); setK('') }}>Set</button>
+        <button type="button" className="btn-secondary" disabled={!cc || !k.trim()} onClick={() => void run('set', { p_cost_centre: cc, p_coordinator: k }, 'Coordinator set.')}>Set</button>
       </div>
+      {err?.at === 'set' && <Alert key={err.n} kind="error">{err.text}</Alert>}
     </div>
   )
 }

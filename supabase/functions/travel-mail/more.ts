@@ -21,9 +21,9 @@ export type DepRow = {
   desk_emails: string[] | null; copy_emails: string[] | null
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
-const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: iso.length === 10 ? 'UTC' : 'Asia/Kolkata' })
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
+export const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: iso.length === 10 ? 'UTC' : 'Asia/Kolkata' })
 const monthYear = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 /** The person; copies to the manager, the Travel Desk and the ticked people — each once. */
@@ -35,7 +35,7 @@ export function copiesTo(r: { email: string | null; manager_email: string | null
   return to.length ? { to, cc } : { to: cc.slice(0, 1), cc: cc.slice(1) }
 }
 
-function page(o: { first: string; lead: string; tag: string; big: string; small: string; lines: Array<[string, string]>; note?: string; link: string; button: string; copies: string; table?: string }) {
+export function page(o: { first: string; lead: string; tag: string; big: string; small: string; lines: Array<[string, string]>; note?: string; link: string; button: string; copies: string; table?: string }) {
   const row = (k: string, v: string) =>
     `<tr><td style="color:#888780;padding:5px 12px 5px 0;width:44%;font-size:13px;vertical-align:top">${esc(k)}</td><td style="padding:5px 0;font-size:13px;vertical-align:top">${esc(v)}</td></tr>`
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#F1EFE8;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
@@ -53,7 +53,7 @@ function page(o: { first: string; lead: string; tag: string; big: string; small:
   <table style="width:100%;border-collapse:collapse;margin-bottom:16px">${o.lines.map(([k, v]) => row(k, v)).join('')}</table>
   ${o.note ? `<div style="background:#F1EFE8;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:16px;white-space:pre-wrap">${esc(o.note)}</div>` : ''}
   <a href="${o.link}" style="display:inline-block;background:#2C2C2A;color:#F1EFE8;text-decoration:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600">${esc(o.button)}</a>
-  <p style="margin:20px 0 0;font-size:12px;color:#888780">${esc(o.copies)}</p>
+  ${o.copies ? `<p style="margin:20px 0 0;font-size:12px;color:#888780">${esc(o.copies)}</p>` : ''}
 </div></body></html>`
 }
 

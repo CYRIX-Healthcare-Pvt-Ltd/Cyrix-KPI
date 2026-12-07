@@ -61,6 +61,18 @@ export const youTubeId = (url: string): string | null => {
   const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/))([A-Za-z0-9_-]{11})/)
   return m ? m[1] : /^[A-Za-z0-9_-]{11}$/.test(u) ? u : null
 }
+/**
+ * A video kept with the Platform on Vercel, app.cyrix.in/videos/<name>.mp4 (0316; the user, 30 Nov: "go with option 2"):
+ * its path, or null.
+ */
+export const appVideoPath = (url: string): string | null => {
+  const m = url.trim().match(/^(?:https?:\/\/app\.cyrix\.in)?(\/videos\/[A-Za-z0-9._-]+\.(?:mp4|webm))$/)
+  return m ? m[1] : null
+}
+/** The kinds that can carry a video: a Video post must, these may (0317; the user, 30 Nov). */
+export const VIDEO_KINDS = new Set(['video', 'news', 'announcement', 'alert', 'notice', 'vacancy'])
+/** What a Video post keeps: the YouTube id or the app's video path. */
+export const videoOf = (url: string): string | null => youTubeId(url) ?? appVideoPath(url)
 /** Minutes before a meeting that Join opens (0185; the user: "if I want to keep 30 mins before then I can customise it"). */
 // 525600 (a year) is "Anytime": the link shows as soon as the meeting is posted (0194).
 const JOIN_EARLY = [5, 10, 15, 30, 45, 60, 525600]
@@ -272,8 +284,8 @@ export default function DigestAdmin() {
         const { error: je } = await supabase.rpc('digest_set_join_early', { p_id: id, p_minutes: d.joinEarly })
         if (je) throw new Error(friendlyError(je))
       }
-      if (d.kind === 'video') {
-        const { error: ye } = await supabase.rpc('digest_set_video', { p_id: id, p_video_id: youTubeId(d.video) })
+      if (VIDEO_KINDS.has(d.kind) && (d.kind === 'video' || d.video.trim() || d.id)) {
+        const { error: ye } = await supabase.rpc('digest_set_video', { p_id: id, p_video_id: videoOf(d.video) ?? '' })
         if (ye) throw new Error(friendlyError(ye))
       }
       if (d.kind === 'form') {
@@ -362,7 +374,7 @@ export default function DigestAdmin() {
                   const aud = (await supabase.rpc('digest_audience', { p_id: r.id })).data as { functions: string[]; managers: string[]; ecodes: string[]; direct?: string[]; exclude?: string[]; everyone?: boolean } | null
                   setDraftSaved(false)
                   setD({ id: r.id, kind: r.kind, title: r.title, body: r.body, image_url: r.image_url, pdf_url: r.pdf_url, pdf_name: r.pdf_name, color: r.color,
-                    date: r.meet_at ? local(r.meet_at) : '', minutes: r.meet_minutes ?? 60, link: r.meet_link ?? '', place: r.meet_place ?? '', hasLink: !!r.meet_link, hadLink: !!r.meet_link, wasPublished: !!r.published_at, joinEarly: r.join_early ?? 15, video: r.video_id ? `https://youtu.be/${r.video_id}` : '',
+                    date: r.meet_at ? local(r.meet_at) : '', minutes: r.meet_minutes ?? 60, link: r.meet_link ?? '', place: r.meet_place ?? '', hasLink: !!r.meet_link, hadLink: !!r.meet_link, wasPublished: !!r.published_at, joinEarly: r.join_early ?? 15, video: r.video_id ? (r.video_id.startsWith('/') ? `https://app.cyrix.in${r.video_id}` : `https://youtu.be/${r.video_id}`) : '',
                     options: poll.length ? poll.map(o => o.label) : ['', ''], multi: !!poll[0]?.multi, closes: poll[0]?.closes_at ? local(poll[0].closes_at) : form[0]?.closes_at ? local(form[0].closes_at) : '',
                     questions: form.length ? form.filter(q => !('parent_id' in q && q.parent_id)).map(q => ({ id: q.id, label: q.label, qtype: q.qtype, options: q.options ?? [], required: q.required, right: q.right, points: q.points, accepted: q.accepted,
                       subs: form.filter(x => 'parent_id' in x && x.parent_id === q.id).map(x => subFrom({ id: x.id, label: x.label, required: x.required, required_if: ('required_if' in x ? x.required_if : null) ?? null })) })) : [r.kind === 'quiz' ? blankQuizQuestion() : blankQuestion()],
@@ -419,7 +431,7 @@ export default function DigestAdmin() {
     if (d.options.filter(o => o.trim()).length < 2) missing.push('two options')
     if (!d.closes) missing.push('Closes')
   }
-  if (d.kind === 'video' && !youTubeId(d.video)) missing.push('YouTube link')
+  if ((d.kind === 'video' || (VIDEO_KINDS.has(d.kind) && d.video.trim())) && !videoOf(d.video)) missing.push('Video link')
   if (d.kind === 'form') {
     if (!d.questions.length || d.questions.some(q => !q.label.trim())) missing.push('every question')
     if (d.questions.some(q => (q.subs ?? []).some(sq => !sq.label.trim()))) missing.push('every sub-question')
@@ -454,7 +466,7 @@ export default function DigestAdmin() {
     vac_location: d.kind === 'vacancy' ? d.vloc.trim() || null : null,
     apply_by: d.kind === 'vacancy' ? d.vby || null : null,
     apply_link: d.kind === 'vacancy' ? d.vlink.trim() || null : null,
-    join_early: d.joinEarly, video_id: d.kind === 'video' ? youTubeId(d.video) : null,
+    join_early: d.joinEarly, video_id: VIDEO_KINDS.has(d.kind) ? videoOf(d.video) : null,
   }
 
   return (
@@ -566,14 +578,17 @@ export default function DigestAdmin() {
           </div>
         )}
 
-        {d.kind === 'video' && (
+        {VIDEO_KINDS.has(d.kind) && (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
             <div>
-              <label className="label" htmlFor="dg-video">YouTube link <span className="text-cyrixRed-600" aria-hidden>*</span></label>
-              <input id="dg-video" className="input" value={d.video} onChange={e => set({ video: e.target.value })} placeholder="https://youtu.be/…" />
+              <label className="label" htmlFor="dg-video">Video link{d.kind === 'video' && <> <span className="text-cyrixRed-600" aria-hidden>*</span></>}</label>
+              <input id="dg-video" className="input" value={d.video} onChange={e => set({ video: e.target.value })} placeholder="https://youtu.be/… or https://app.cyrix.in/videos/…" />
             </div>
             {youTubeId(d.video) && (
               <img src={`https://i.ytimg.com/vi/${youTubeId(d.video)}/hqdefault.jpg`} alt="" className="aspect-video w-full rounded-lg object-cover" />
+            )}
+            {!youTubeId(d.video) && appVideoPath(d.video) && (
+              <video src={`https://app.cyrix.in${appVideoPath(d.video)}#t=1`} preload="metadata" muted playsInline className="aspect-video w-full rounded-lg bg-black object-cover" />
             )}
           </div>
         )}
@@ -705,7 +720,8 @@ export default function DigestAdmin() {
         )}
 
         <div className={clsx('min-w-0', !(d.kind === 'poll' || ASKS(d.kind) || (d.kind !== 'vacancy' && d.kind !== 'meeting')) && 'lg:col-span-2')}>
-        <DigestSendTo to={d.to} value={{ direct: d.direct, fns: d.fns, mgrs: d.mgrs, ecodes: d.ecodes, exclude: d.exclude }}
+        {/* Keyed by post: opened for editing, it starts from that post's choice (the user, 30 Nov: "where is the persons to go?"). */}
+        <DigestSendTo key={d.id ?? 'new'} to={d.to} value={{ direct: d.direct, fns: d.fns, mgrs: d.mgrs, ecodes: d.ecodes, exclude: d.exclude }}
           onTo={to => set({ to })} onChange={a => set(a)} hue={solid(d.color)} />
         </div>
         </div>
