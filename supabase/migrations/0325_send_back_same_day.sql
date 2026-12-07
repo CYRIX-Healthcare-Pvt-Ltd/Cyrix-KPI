@@ -24,7 +24,7 @@ returns kpi_submissions language plpgsql security definer set search_path to 'pu
 declare
   s kpi_submissions%rowtype;
   first_at timestamptz;
-  eod timestamptz := ((now() at time zone 'Asia/Kolkata')::date + 1)::timestamp at time zone 'Asia/Kolkata' - interval '1 second';
+  eod timestamptz := ((now() at time zone 'Asia/Kolkata')::date + 1)::timestamp at time zone 'Asia/Kolkata';
 begin
   select * into s from kpi_submissions where id = p_submission_id;
   if not found then raise exception 'Submission not found'; end if;
