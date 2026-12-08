@@ -122,7 +122,9 @@ project, not only KPI's. Every module on that project reads it:
 | 0306 | Directors |
 | 0309–0310, 0315, 0319 | Tile order, tile status (bell check set-based since 0315), Per row and Wide per account (`employees.tile_layout`) on the portal |
 | 0320 | Procurement Hub (Cyrix PI) as a module SW Admin gives per person |
-| 0321–0323 | The hidden org chart at `/org`: functions, official email, office number |
+| 0321–0323, 0328 | The hidden org chart at `/org`: functions, official email, office number, `org_roster()` with photo versions |
+| 0325–0326 | A send back after a member's last day reopens the month for that day only, open until midnight |
+| 0327 | IT admins can make an inactive person active again from Edit employee |
 | everything else from 0225 | KPI itself (core values, recalls, last days, timing, settling) |
 
 Revive Lab, Travel, My Task, Workplace and Projects keep their own prefixed
@@ -317,7 +319,7 @@ webhooks, mail, push and cron are deployed with `--no-verify-jwt`.
 
 Functions under `supabase/functions/`: `password-otp`, `push`, `notify-hr`,
 `mail-events`, `create-logins`, `task-mail`, `travel-mail`, `travel-photos`,
-`place-link`, `bemp-ticket`, `qt-mail`.
+`place-link`, `bemp-ticket`, `qt-mail`, `revive-mail` (Revive Lab repair-end mail, since 7 Dec 2026).
 
 **Migrations are deliberately not automated.** Applying them needs
 `SUPABASE_DB_URL`, which carries the database password and full write
