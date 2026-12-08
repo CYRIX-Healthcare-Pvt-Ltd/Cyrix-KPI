@@ -128,6 +128,7 @@ export default function ScoreSubmission() {
     b.focus({ preventScroll: true })
   }, [arming])
   const [returnReason, setReturnReason] = useState('')
+  const [returnUsed, setReturnUsed] = useState(false)
   const [showReturn, setShowReturn] = useState(false)
   const [showDelete, setShowDelete] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
@@ -1289,16 +1290,23 @@ export default function ScoreSubmission() {
             {/* One question at a time: sending it back and asking for it
                 to be deleted are different answers to the same month, and
                 both forms open at once read as if both were going. */}
-            {/* Sent back after the team member's last day, it could never come back. */}
-            {!pastSubmitDay && (
-              <button
-                onClick={() => { setShowReturn(v => !v); setShowDelete(false) }}
-                disabled={busy}
-                className="btn-secondary"
-              >
-                <Undo2 className="h-4 w-4" /> Send back
-              </button>
-            )}
+            {/* After the member's last day it goes back for today only; once a month (0325; the user, 7 Dec). */}
+            {(() => {
+              const used = (submission.return_count ?? 0) >= 1
+              return (
+                <span className="inline-flex flex-col">
+                  <button
+                    onClick={() => { if (used) { setReturnUsed(true); return } setShowReturn(v => !v); setShowDelete(false) }}
+                    disabled={busy}
+                    aria-disabled={used}
+                    className={clsx('btn-secondary', used ? 'cursor-not-allowed text-ink-400 opacity-60' : 'text-amber-600 dark:text-amber-400')}
+                  >
+                    <Undo2 className="h-4 w-4" /> Send back
+                  </button>
+                  {used && returnUsed && <span className="mt-1 text-xs text-cyrixRed-600">Already sent back once this month. Only one send back is allowed.</span>}
+                </span>
+              )
+            })()}
             {/* Wrongly submitted months are deleted, not corrected — but
                 only with both the manager's and HR's approval. */}
             {openDeletion ? (
@@ -1366,6 +1374,11 @@ export default function ScoreSubmission() {
                 onChange={e => setReturnReason(e.target.value)}
                 placeholder="e.g. The repeat-call figure does not match the service log"
               />
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {pastSubmitDay
+                  ? `${data.employee.full_name.split(' ')[0]} must send it in again today, by 11:59 pm.`
+                  : `${data.employee.full_name.split(' ')[0]} can send it in again until the usual last day.`} Only one send back a month.
+              </p>
               <div className="flex gap-2">
                 <button
                   onClick={onReturn}

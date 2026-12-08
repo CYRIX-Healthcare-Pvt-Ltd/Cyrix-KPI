@@ -178,7 +178,8 @@ export default function AppFrame({
 
       <div className="flex">
         {/* The outer box holds the page's space; in hover mode the panel inside opens over the page instead of pushing it. It carries z-20 itself: sticky makes it a stacking context, so without it a page's own raised boxes (filters, pinned columns) drew over the opened panel (Adrian, 5 Dec). */}
-        <div className={clsx(
+        {/* One page (SW Admin's Administration, which has its own menu inside): no side panel, so not two menus side by side (the user, 7 Dec). */}
+        {items.length > 1 && <div className={clsx(
           'sticky top-14 z-20 hidden h-[calc(100vh-3.5rem)] shrink-0 transition-[width] duration-200 sm:top-16 sm:h-[calc(100vh-4rem)] lg:block print:!hidden',
           mode === 'open' ? 'w-52' : 'w-16',
         )}>
@@ -229,7 +230,7 @@ export default function AppFrame({
             </div>
           </div>
         </aside>
-        </div>
+        </div>}
 
         <main className={clsx('mx-auto min-w-0 max-w-7xl flex-1 px-4 py-6 pb-28 lg:pb-6', wide && '2xl:max-w-none 2xl:px-8')}>
           {children}
@@ -268,7 +269,8 @@ export default function AppFrame({
       {switcher && <Switcher app={app} pages={items.map(i => ({ to: i.to, label: i.label, icon: i.icon }))} onClose={() => setSwitcher(false)} />}
       <Notifier />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-surface pb-[env(safe-area-inset-bottom,0px)] lg:hidden print:hidden">
+      {/* One page (SW Admin): no phone bar either — its own section picker sits at the bottom (the user, 7 Dec). */}
+      {items.length > 1 && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-surface pb-[env(safe-area-inset-bottom,0px)] lg:hidden print:hidden">
         <div className="grid" style={{ gridTemplateColumns: `repeat(${onBar.length + 1}, minmax(0, 1fr))` }}>
           {onBar.map(item => (
             <NavLink
@@ -304,7 +306,7 @@ export default function AppFrame({
             </a>
           )}
         </div>
-      </nav>
+      </nav>}
     </div>
   )
 }

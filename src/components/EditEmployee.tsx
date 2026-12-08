@@ -53,6 +53,7 @@ export default function EditEmployee({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [wasActive, setWasActive] = useState(true)
 
   // Escape closes, like every other dialog here.
   useEffect(() => {
@@ -87,6 +88,7 @@ export default function EditEmployee({
       if (!alive) return
       if (err) { setError(friendlyError(err)); return }
       setRow(data as Row)
+      setWasActive(!!data?.is_active)
       if (data?.reporting_manager_id) {
         const { data: mgr } = await supabase
           .from('employees').select('ecode')
@@ -113,6 +115,10 @@ export default function EditEmployee({
       if (emailOnly) {
         const { error: err } = await supabase.rpc('it_set_work_email', { p_ecode: row.ecode, p_email: row.work_email ?? '' })
         if (err) throw new Error(friendlyError(err))
+        if (!wasActive && row.is_active) {
+          const { error: act } = await supabase.rpc('it_set_active', { p_ecode: row.ecode })
+          if (act) throw new Error(friendlyError(act))
+        }
         onSaved()
         onClose()
         return
@@ -183,6 +189,35 @@ export default function EditEmployee({
     }
   }
 
+  // IT (0327): only to make an inactive person active again; making somebody inactive stays HR's and SW Admin's.
+  // Active is a switch rather than a field, because it is the one thing here that changes what somebody can do rather
+  // than what a screen says about them.
+  const activeSwitch = row && (
+    <button
+      type="button"
+      onClick={() => set('is_active')(!row.is_active)}
+      className={`flex w-full items-center gap-2.5 rounded-xl border p-3 text-left ${
+        row.is_active
+          ? 'border-emerald-200 bg-emerald-50'
+          : 'border-ink-200 bg-ink-50'
+      }`}
+    >
+      {row.is_active
+        ? <UserCheck className="h-4 w-4 shrink-0 text-emerald-700" />
+        : <UserX className="h-4 w-4 shrink-0 text-ink-400" />}
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-ink-900">
+          {row.is_active ? 'Active' : 'Not active'}
+        </span>
+        <span className="block text-xs text-ink-500">
+          {row.is_active
+            ? 'They can sign in and appear on their manager\'s team.'
+            : 'They cannot sign in and are off every list.'}
+        </span>
+      </span>
+    </button>
+  )
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-shade/50 p-0 sm:items-center sm:p-4"
@@ -242,6 +277,8 @@ export default function EditEmployee({
                 )}
               </div>
 
+              {emailOnly && !wasActive && activeSwitch}
+
               {!emailOnly && (
               <>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -262,31 +299,7 @@ export default function EditEmployee({
                 />
               </div>
 
-              {/* Active is a switch rather than a field, because it is the
-                  one thing here that changes what somebody can do rather
-                  than what a screen says about them. */}
-              <button
-                onClick={() => set('is_active')(!row.is_active)}
-                className={`flex w-full items-center gap-2.5 rounded-xl border p-3 text-left ${
-                  row.is_active
-                    ? 'border-emerald-200 bg-emerald-50'
-                    : 'border-ink-200 bg-ink-50'
-                }`}
-              >
-                {row.is_active
-                  ? <UserCheck className="h-4 w-4 shrink-0 text-emerald-700" />
-                  : <UserX className="h-4 w-4 shrink-0 text-ink-400" />}
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ink-900">
-                    {row.is_active ? 'Active' : 'Not active'}
-                  </span>
-                  <span className="block text-xs text-ink-500">
-                    {row.is_active
-                      ? 'They can sign in and appear on their manager\'s team.'
-                      : 'They cannot sign in and are off every list.'}
-                  </span>
-                </span>
-              </button>
+              {activeSwitch}
               </>
               )}
             </div>

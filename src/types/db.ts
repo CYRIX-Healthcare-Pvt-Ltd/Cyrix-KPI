@@ -332,6 +332,8 @@ export interface KpiSubmission {
   deadline_outcome?: DeadlineOutcome | null
   /** Opened again on an approved request (0273): the month's own last days, to the end of the day in India. */
   reopen_tm_until?: string | null
+  /** Send backs on this month; one is allowed (0325). */
+  return_count?: number
   reopen_mgr_until?: string | null
 }
 
