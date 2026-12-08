@@ -109,16 +109,22 @@ project, not only KPI's. Every module on that project reads it:
 | 0220–0222 | My Task device notifications and mail |
 | 0223 | Edge functions answer signed-in callers only |
 | 0224, 0295 | CYRA people and the CYRA observer role |
-| 0227–0241, 0298, 0300–0303, 0312 (`*ops*`) | The portal's Ops page: uptime and alerts, errors, AI usage, security, database, heartbeat, active users, module usage |
+| 0227–0241, 0298, 0300–0303, 0312, 0324 (`*ops*`) | The portal's Ops page: uptime and alerts, errors, AI usage, security, database, heartbeat, active users, module usage |
 | 0231, 0234, 0279, 0311 | BEMMP projects, PM notifications and quotations |
 | 0232–0233, 0250, 0291 | Notifications when a module is added, and the bell per module |
-| 0239 | `open_submission()` checks who is calling |
-| 0242–0243, 0252–0261, 0270, 0278, 0283–0287, 0292, 0294, 0299, 0308 | Digest: who a post goes to, quizzes, forms, comment threads, SW approval |
+| 0239 | `open_submission()` checks who is calling (never applied; replaced by 0313) |
+| 0313 | Start month opens only your own month (`open_my_submission`); `open_submission` no longer callable from the browser |
+| 0314 | Deactivated staff cannot sign in |
+| 0242–0243, 0252–0261, 0270, 0278, 0283–0287, 0292, 0294, 0299, 0308, 0316–0318 | Digest: who a post goes to, quizzes, forms, comment threads, SW approval, video posts (`app.cyrix.in/videos` links), a draft's test reaches its tester |
 | 0246–0249, 0297 | Desk admins, IT logins and support, the management and software admin desks |
 | 0262–0268, 0274–0277, 0280–0282, 0300, 0307 | Team standing and the Rank 1s list on the portal |
 | 0303–0305 | The maintenance switch for every app |
 | 0306 | Directors |
-| 0309–0310 | Tile order and tile status on the portal |
+| 0309–0310, 0315, 0319 | Tile order, tile status (bell check set-based since 0315), Per row and Wide per account (`employees.tile_layout`) on the portal |
+| 0320 | Procurement Hub (Cyrix PI) as a module SW Admin gives per person |
+| 0321–0323, 0328 | The hidden org chart at `/org`: functions, official email, office number, `org_roster()` with photo versions |
+| 0325–0326 | A send back after a member's last day reopens the month for that day only, open until midnight |
+| 0327 | IT admins can make an inactive person active again from Edit employee |
 | everything else from 0225 | KPI itself (core values, recalls, last days, timing, settling) |
 
 Revive Lab, Travel, My Task, Workplace and Projects keep their own prefixed
@@ -313,7 +319,7 @@ webhooks, mail, push and cron are deployed with `--no-verify-jwt`.
 
 Functions under `supabase/functions/`: `password-otp`, `push`, `notify-hr`,
 `mail-events`, `create-logins`, `task-mail`, `travel-mail`, `travel-photos`,
-`place-link`, `bemp-ticket`, `qt-mail`.
+`place-link`, `bemp-ticket`, `qt-mail`, `revive-mail` (Revive Lab repair-end mail, since 7 Dec 2026).
 
 **Migrations are deliberately not automated.** Applying them needs
 `SUPABASE_DB_URL`, which carries the database password and full write
@@ -621,6 +627,8 @@ join employees e on e.id = o.employee_id
 left join v_mail_status s on s.provider_id = o.provider_id
 order by o.created_at desc;
 ```
+
+**The shared Cyra frame** (since 5 Dec 2026): the Cyra mark top left, the side menu (expanded, collapsed or open on hover, remembered in `cyrix.nav`), the theme shared through `cyrix.theme` and the Ctrl+K app switcher, the same in every Cyrix app. Here it is `src/components/AppFrame.tsx`, `CyraMark.tsx` and `components/kit/*`. Change it in every app together; see the [nav kit](https://github.com/CYRIX-Healthcare-Pvt-Ltd/cyrix-platform/blob/main/docs/NAV-KIT.md).
 
 ## Related docs
 
