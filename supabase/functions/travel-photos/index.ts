@@ -27,7 +27,8 @@ Deno.serve(async req => {
   const failed: string[] = []
   for (let i = 0; i < rows.length; i += 100) {
     const part = rows.slice(i, i + 100)
-    const { error: gone } = await db.storage.from('te-visits').remove(part.map(r => r.path))
+    // With each its small copy (Travel, 8 Dec): none is no error.
+    const { error: gone } = await db.storage.from('te-visits').remove(part.flatMap(r => [r.path, r.path.replace(/\.jpg$/, '.t.jpg')]))
     if (gone) { failed.push(gone.message); continue }
     const { error: marked } = await db.rpc('te_photos_removed', { p_ids: part.map(r => r.id) })
     if (marked) { failed.push(marked.message); continue }
