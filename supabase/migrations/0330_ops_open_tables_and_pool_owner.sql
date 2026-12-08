@@ -1,15 +1,15 @@
 -- =====================================================================
--- Cyrix KPI  ·  0329  ·  Ops: open-table alarm, who holds the connections
+-- Cyrix KPI  ·  0330  ·  Ops: open-table alarm, who holds the connections
 --
 -- 1. ops_security() also returns open_tables: every table in an
 --    API-exposed schema (public) that has row-level security off. Forty
 --    such tables sat readable to anyone with the public key from 3 Nov to
---    4 Dec 2026 (closed by 0328) and nothing on the Ops page said so.
+--    4 Dec 2026 (closed by 0329) and nothing on the Ops page said so.
 --    The page turns any entry here into a red "Needs attention" item.
 --
 -- 2. ops_conn_history() also returns, for each hour, who held the
 --    connections at that hour's busiest sample (role / application,
---    recorded by 0328's ops_conn_take()), so the chart can say which
+--    recorded by 0329's ops_conn_take()), so the chart can say which
 --    client filled the pool.
 -- =====================================================================
 

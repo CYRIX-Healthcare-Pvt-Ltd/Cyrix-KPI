@@ -1,5 +1,5 @@
 -- =====================================================================
--- Cyrix KPI  ·  0328  ·  Lock the 40 open tables; connections by role
+-- Cyrix KPI  ·  0329  ·  Lock the 40 open tables; connections by role
 --
 -- 1. Forty public tables added on 3 Nov 2026 (Procurement Hub / PI:
 --    admin_accounts, roles, user_profiles, approvals, pi_records,
@@ -60,6 +60,6 @@ revoke all on function public.ops_conn_take() from public, anon, authenticated;
 do $$
 begin
   if exists (select 1 from pg_tables where schemaname = 'public' and not rowsecurity) then
-    raise exception '0328: a public table still has RLS off';
+    raise exception '0329: a public table still has RLS off';
   end if;
 end $$;
