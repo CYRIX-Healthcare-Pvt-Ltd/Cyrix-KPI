@@ -223,8 +223,18 @@ Deno.serve(async req => {
     if (!/^PMPT_\d{3,}$/.test(t)) return json({ error: 'Type a Care 360 ticket ID, like PMPT_000023' }, 400)
     return await pvtLookup(t, false)
   }
+  // Expert Link (KPI 0332; the user, 9 Dec: "ap now live, rest upload"; "need service report also, ie from our live
+  // site"): an AP ticket fills a new complaint, and a complaint's AP or Care 360 ticket shows its service report.
+  // Anybody Expert Link is open for.
+  let fromExpert = false
+  if (!service && asked.from === 'expert') {
+    const { data: el } = await db.rpc('cel_me')
+    if (!el) return json({ error: 'Ticket lookup is not open for you' }, 403)
+    if (!/^(AP\d+|PMPT_\d{3,})$/.test(String(asked.ticket ?? '').trim().toUpperCase())) return json({ error: 'Not a live ticket' }, 400)
+    fromExpert = true
+  }
   const { data: prof } = service ? { data: null } : await admin.from('profiles').select('ecode').eq('id', me!.user!.id).maybeSingle()
-  let open = service || TEST.has(String(prof?.ecode ?? '').toUpperCase())
+  let open = service || fromExpert || TEST.has(String(prof?.ecode ?? '').toUpperCase())
   if (!open && typeof asked.claim === 'string' && /^[0-9a-f-]{36}$/i.test(asked.claim)) {
     const { data: allowed } = await db.rpc('travel_has_access')
     const { data: claim } = await admin.from('te_claims').select('employee_id').eq('id', asked.claim).maybeSingle()
