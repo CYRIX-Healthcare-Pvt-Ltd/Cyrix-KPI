@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Search, ShieldAlert, ShieldCheck, KeyRound, Download, RotateCcw, Eraser,
-  LayoutGrid, Timer, QrCode, Activity, Upload, X, Check, LifeBuoy, BarChart3, PieChart, Wrench, Stethoscope,
+  LayoutGrid, Timer, QrCode, Activity, Upload, X, Check, LifeBuoy, BarChart3, PieChart, Wrench, Stethoscope, Headset,
   Image as ImageIcon, Gauge, Navigation, BellRing, Newspaper, ChevronDown, Building2,
 } from 'lucide-react'
 import SendNotification from './SendNotification'
@@ -15,6 +15,7 @@ import CalAdmin from './CalAdmin'
 import { SortHeader } from '@/components/ui'
 import { ReviveLabAccess } from '@/pages/admin/ReviveLabAccess'
 import CyraAccess from '@/pages/admin/CyraAccess'
+import ExpertLinkAccess from '@/pages/admin/ExpertLinkAccess'
 import { DigestHistory } from '@/pages/admin/DigestAdmin'
 import { PulseAccess } from '@/pages/admin/PulseAccess'
 import { TravelAdmin } from '@/pages/admin/TravelAdmin'
@@ -2738,6 +2739,8 @@ const ADMIN_TABS = [
   // cyrix-svc01), so this tab calls Pulse's own admin API rather than a
   // Supabase table — see PulseAccess.tsx. Replaces Pulse's own
   // /user-management page.
+  // Engineer, Manager, Observer or Admin in Expert Link; only Admin deletes (0335, the user, 9 Dec).
+  { id: 'expert', label: 'Expert Link', short: 'Expert', icon: Headset, render: () => <ExpertLinkAccess /> },
   { id: 'pulse', label: 'Pulse', short: 'Pulse', icon: Gauge, render: () => <PulseAccess /> },
   // Whether photographs are required, what each mode pays, and deleting a
   // claim by its number — the module's own settings, also on its Rates page.
