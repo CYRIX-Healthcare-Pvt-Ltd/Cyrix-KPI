@@ -115,8 +115,8 @@ export default function EditEmployee({
       if (emailOnly) {
         const { error: err } = await supabase.rpc('it_set_work_email', { p_ecode: row.ecode, p_email: row.work_email ?? '' })
         if (err) throw new Error(friendlyError(err))
-        if (!wasActive && row.is_active) {
-          const { error: act } = await supabase.rpc('it_set_active', { p_ecode: row.ecode })
+        if (wasActive !== row.is_active) {
+          const { error: act } = await supabase.rpc('it_set_active', { p_ecode: row.ecode, p_on: row.is_active })
           if (act) throw new Error(friendlyError(act))
         }
         onSaved()
@@ -189,7 +189,7 @@ export default function EditEmployee({
     }
   }
 
-  // IT (0327): only to make an inactive person active again; making somebody inactive stays HR's and SW Admin's.
+  // IT (0327, full switch since 0337 on 9 Dec): active and inactive, as HR and SW Admin.
   // Active is a switch rather than a field, because it is the one thing here that changes what somebody can do rather
   // than what a screen says about them.
   const activeSwitch = row && (
@@ -277,7 +277,7 @@ export default function EditEmployee({
                 )}
               </div>
 
-              {emailOnly && !wasActive && activeSwitch}
+              {emailOnly && activeSwitch}
 
               {!emailOnly && (
               <>
