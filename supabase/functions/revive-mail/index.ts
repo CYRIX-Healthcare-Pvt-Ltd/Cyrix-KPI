@@ -3,8 +3,8 @@ import { sendMail } from '../_shared/mail.ts'
 
 /**
  * Revive Lab's mail when its engineer ends a repair (Revive Lab rl_0076; the user, 7 Dec 2026): repaired, not
- * repairable or customer denied service. To the field engineer who sent it; copies to the coordinator who accepted
- * it, the Revive Lab's managers and the field engineer's managers up to the BEMMP head.
+ * repairable or customer denied service. To the field engineer who sent it; copies to the field engineer's managers
+ * up to the BEMMP head. No Revive Lab staff (9 Dec).
  *
  * Called by the ending itself (pg_net) and by pg_cron every five minutes, with the push key. Each ending is claimed
  * first, so it goes once; sends are two seconds apart. A failed send is written on the row, not tried again.
@@ -39,7 +39,8 @@ const who = (p: Person) => `${p.name} (${p.ecode})`
 export function recipients(r: Row) {
   const clean = (s: string | null | undefined) => (s ?? '').trim().toLowerCase() || null
   const to = [clean(r.people.stakeholder?.email)].filter((x): x is string => !!x)
-  const copies = [r.people.coordinator, ...r.people.lab_managers, ...r.people.line].filter((p): p is Person => !!p)
+  // The user, 9 Dec: no Revive Lab staff (coordinator, managers); only the field engineer's line up to the project head.
+  const copies = [...r.people.line].filter((p): p is Person => !!p)
   const cc = [...new Set(copies.map(p => clean(p.email)).filter((x): x is string => !!x && !to.includes(x)))]
   return to.length ? { to, cc } : { to: cc.slice(0, 1), cc: cc.slice(1) }
 }
