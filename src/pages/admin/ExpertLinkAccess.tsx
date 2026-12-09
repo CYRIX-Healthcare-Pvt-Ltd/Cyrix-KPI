@@ -1,6 +1,6 @@
 /**
  * Software Admin → Expert Link (KPI 0335; the user, 9 Dec: "in this expert link tab, ie observer, admin, eng, manager,
- * so admin can only delete tickets").
+ * so admin can only delete tickets"). Admin is a tick on top of the role (0336; "admin should be check box").
  *
  * Everybody with the Expert Link tile, one role each. With none set, a person follows the organisation (Expert Link
  * staff are Engineers, whoever has them below is a Manager), shown as "Auto". Setting a role also gives the tile, so
@@ -12,16 +12,17 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Headset, Search, UserPlus } from 'l
 import { supabase, friendlyError } from '@/lib/supabase'
 import { Alert, EmptyState, Spinner, StatTile } from '@/components/ui'
 
-type Role = 'engineer' | 'manager' | 'observer' | 'admin'
-const ROLES: Array<[Role, string]> = [['engineer', 'Engineer'], ['manager', 'Manager'], ['observer', 'Observer'], ['admin', 'Admin']]
+type Role = 'engineer' | 'manager' | 'observer'
+const ROLES: Array<[Role, string]> = [['engineer', 'Engineer'], ['manager', 'Manager'], ['observer', 'Observer']]
 const label = (r: Role | null) => ROLES.find(x => x[0] === r)?.[1] ?? 'None'
 
 interface Row {
   employee_id: string; ecode: string; full_name: string; designation: string | null; function_name: string | null
-  set: Role | null; auto: Role | null; role: Role | null; tile: boolean
+  set: Role | null; auto: Role | null; role: Role | null; admin: boolean; admin_fixed: boolean; tile: boolean
   updated_at: string | null; updated_by_name: string | null; updated_by_ecode: string | null
 }
 type SortKey = 'name' | 'role' | 'updated'
+type Only = Role | 'admin' | ''
 
 export default function ExpertLinkAccess() {
   const qc = useQueryClient()
@@ -36,10 +37,10 @@ export default function ExpertLinkAccess() {
   })
   const [q, setQ] = useState('')
   const needle = useDeferredValue(q.trim().toLowerCase())
-  const [only, setOnly] = useState<Role | ''>('')
+  const [only, setOnly] = useState<Only>('')
   const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({ k: 'name', asc: true })
   const [failed, setFailed] = useState<string | null>(null)
-  const [add, setAdd] = useState<{ ecode: string; role: Role }>({ ecode: '', role: 'observer' })
+  const [add, setAdd] = useState<{ ecode: string; role: Role; admin: boolean }>({ ecode: '', role: 'observer', admin: false })
   const [addErr, setAddErr] = useState<string | null>(null)
 
   const save = useMutation({
@@ -51,20 +52,33 @@ export default function ExpertLinkAccess() {
     onError: e => setFailed(e instanceof Error ? e.message : 'Could not save that.'),
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
   })
+  const tick = useMutation({
+    mutationFn: async ({ ecode, on }: { ecode: string; on: boolean }) => {
+      const { error } = await supabase.rpc('set_cel_admin', { p_ecode: ecode, p_on: on })
+      if (error) throw new Error(friendlyError(error))
+    },
+    onMutate: () => setFailed(null),
+    onError: e => setFailed(e instanceof Error ? e.message : 'Could not save that.'),
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  })
   const adding = useMutation({
     mutationFn: async () => {
       if (!add.ecode.trim()) throw new Error('Type the ECODE.')
       const { error } = await supabase.rpc('set_cel_role', { p_ecode: add.ecode.trim(), p_role: add.role })
       if (error) throw new Error(friendlyError(error))
+      if (add.admin) {
+        const r = await supabase.rpc('set_cel_admin', { p_ecode: add.ecode.trim(), p_on: true })
+        if (r.error) throw new Error(friendlyError(r.error))
+      }
     },
     onMutate: () => setAddErr(null),
-    onSuccess: () => { setAdd(a => ({ ...a, ecode: '' })); void qc.invalidateQueries({ queryKey: key }) },
+    onSuccess: () => { setAdd(a => ({ ...a, ecode: '', admin: false })); void qc.invalidateQueries({ queryKey: key }) },
     onError: e => setAddErr(e instanceof Error ? e.message : 'Could not add.'),
   })
 
   const rows = data ?? []
   const shown = useMemo(() => {
-    const list = rows.filter(r => (!only || r.role === only)
+    const list = rows.filter(r => (!only || (only === 'admin' ? r.admin : r.role === only))
       && (!needle || r.full_name.toLowerCase().includes(needle) || r.ecode.toLowerCase().includes(needle)))
     const v = (r: Row) => (sort.k === 'name' ? r.full_name.toLowerCase() : sort.k === 'role' ? label(r.role) : r.updated_at ?? '')
     return list.sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * (sort.asc ? 1 : -1))
@@ -92,6 +106,7 @@ export default function ExpertLinkAccess() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <StatTile label="People with Expert Link" value={rows.length} />
         {ROLES.map(([k, l]) => <StatTile key={k} label={l} value={rows.filter(r => r.role === k).length} />)}
+        <StatTile label="Admin" value={rows.filter(r => r.admin).length} />
       </div>
 
       <div className="card p-4">
@@ -107,6 +122,10 @@ export default function ExpertLinkAccess() {
               {ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
+          <label className="flex items-center gap-2 pb-2 text-sm text-ink-700">
+            <input type="checkbox" className="h-4 w-4 cursor-pointer accent-cyrixRed-600" checked={add.admin} onChange={e => setAdd({ ...add, admin: e.target.checked })} />
+            Admin
+          </label>
           <button type="button" className="btn-primary !py-1.5" disabled={adding.isPending} onClick={() => adding.mutate()}>
             {adding.isPending ? <Spinner className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />} Add
           </button>
@@ -121,9 +140,10 @@ export default function ExpertLinkAccess() {
           <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-ink-800">
             <Headset className="h-4 w-4 text-ink-400" /> Expert Link
           </h3>
-          <select className="input !w-auto !py-1.5 ml-auto" value={only} onChange={e => setOnly(e.target.value as Role | '')} aria-label="Role">
+          <select className="input !w-auto !py-1.5 ml-auto" value={only} onChange={e => setOnly(e.target.value as Only)} aria-label="Role">
             <option value="">All roles</option>
             {ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            <option value="admin">Admin</option>
           </select>
           <label className="relative w-full sm:w-56">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
@@ -140,6 +160,7 @@ export default function ExpertLinkAccess() {
                 <tr className="border-b border-ink-200 text-left text-xs font-semibold uppercase tracking-wide text-ink-500">
                   <Th k="name">Employee</Th>
                   {ROLES.map(([k, l]) => <Th key={k} center>{l}</Th>)}
+                  <Th center>Admin</Th>
                   <Th k="role">Set as</Th>
                   <Th k="updated">Last updated</Th>
                 </tr>
@@ -158,6 +179,12 @@ export default function ExpertLinkAccess() {
                           onChange={() => save.mutate({ ecode: r.ecode, role: k })} />
                       </td>
                     ))}
+                    <td className="border-l border-ink-100 px-4 py-3 text-center">
+                      <input type="checkbox" className="h-4 w-4 cursor-pointer accent-cyrixRed-600 disabled:cursor-not-allowed"
+                        aria-label={`Admin for ${r.full_name}`} checked={r.admin} disabled={tick.isPending || r.admin_fixed}
+                        title={r.admin_fixed ? 'Test login: always Admin' : undefined}
+                        onChange={e => tick.mutate({ ecode: r.ecode, on: e.target.checked })} />
+                    </td>
                     <td className="px-4 py-3 text-xs">
                       {r.set
                         ? <button type="button" className="text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
