@@ -1354,6 +1354,8 @@ const CONTRACTS: { id: string; label: string }[] = [
   { id: 'pvt', label: 'Private Service' },
   // Given per person like Care 360 (BEMMP 0107; the user, 3 Dec); roles on the Calibration sub-tab.
   { id: 'cal', label: 'Calibration' },
+  // One time service (BEMMP 0112; the user, 10 Dec): ticked here, roles on the Quotation tracker sub-tab.
+  { id: 'ots', label: 'OTS' },
 ]
 
 /** BEMMP's Quotation tracker (BEMMP 0015, 0027; the user, 11 Nov): one role each, engineers under a Team Lead. */
@@ -1366,7 +1368,21 @@ const QT_ROLES: { value: string; label: string }[] = [
   { value: 'pv', label: 'PV' },
   { value: 'observer', label: 'Observer' },
   { value: 'maker', label: 'Quotation maker' },
+  // OTS only (BEMMP 0112; the user, 10 Dec).
+  { value: 'sales_engineer', label: 'Sales engineer' },
 ]
+/**
+ * A Coordinator is Service or Sales (the user, 10 Dec: "sales coord only in this flow, serv coord our normal quot flow"):
+ * Service is the tracker's 'coordinator', who also takes a new OTS; Sales is 'sales_coordinator', in OTS only.
+ * Picked as Coordinator, then Service or Sales; listed and counted apart.
+ */
+const QT_ALL: { value: string; label: string }[] = [
+  ...QT_ROLES.map(r => (r.value === 'coordinator' ? { ...r, label: 'Service coordinator' } : r)),
+  { value: 'sales_coordinator', label: 'Sales coordinator' },
+]
+const QT_SALES = ['sales_engineer', 'sales_coordinator']
+/** The teams an observer can watch (BEMMP 0037). */
+const QT_OBSERVED = ['engineer', 'team_lead', 'coordinator', 'purchase', 'pv']
 
 interface QtPerson {
   employee_id: string
@@ -1393,11 +1409,12 @@ function QuotationCell({ code, person, teamLeads, busy, onSave, onTry, onRemove 
   const [pending, setPending] = useState<string | null>(null)
   const role = pending ?? person?.role ?? ''
   const lead = person?.lead ?? false
+  const coordinator = role === 'coordinator' || role === 'sales_coordinator'
   return (
     <div className="grid min-w-44 grid-cols-1 gap-1.5 sm:grid-cols-2">
       <select
         className="input h-8 py-0 text-sm"
-        value={role}
+        value={role === 'sales_coordinator' ? 'coordinator' : role}
         disabled={busy}
         onChange={e => {
           const v = e.target.value
@@ -1408,11 +1425,21 @@ function QuotationCell({ code, person, teamLeads, busy, onSave, onTry, onRemove 
             return
           }
           setPending(null)
-          onSave({ ecode: code, role: v, lead, team_lead_ecode: v === 'engineer' ? person?.team_lead_ecode ?? null : null })
+          // Coordinator keeps Service or Sales as it was; a new one starts as Service.
+          const to = v === 'coordinator' && role === 'sales_coordinator' ? 'sales_coordinator' : v
+          onSave({ ecode: code, role: to, lead: QT_SALES.includes(to) ? false : lead, team_lead_ecode: v === 'engineer' ? person?.team_lead_ecode ?? null : null })
         }}
       >
         {QT_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
       </select>
+      {coordinator && person && (
+        <select className="input h-8 py-0 text-sm" value={role === 'sales_coordinator' ? 'sales' : 'service'} disabled={busy}
+          aria-label="Service or Sales coordinator"
+          onChange={e => onSave({ ecode: code, role: e.target.value === 'sales' ? 'sales_coordinator' : 'coordinator', lead: e.target.value === 'sales' ? false : lead, team_lead_ecode: null })}>
+          <option value="service">Service</option>
+          <option value="sales">Sales</option>
+        </select>
+      )}
       {role === 'engineer' && (
         <select
           className={clsx('input h-8 py-0 text-sm', pending && 'border-cyrixRed-600')}
@@ -1433,10 +1460,10 @@ function QuotationCell({ code, person, teamLeads, busy, onSave, onTry, onRemove 
         <select className="input h-8 py-0 text-sm" value={person.observes ?? ''} disabled={busy}
           onChange={e => onSave({ ecode: code, role: 'observer', lead, team_lead_ecode: null, observes: e.target.value || null })}>
           <option value="">Observes every team</option>
-          {QT_ROLES.filter(r => r.value && r.value !== 'observer').map(r => <option key={r.value} value={r.value}>Observes {r.label}</option>)}
+          {QT_ROLES.filter(r => QT_OBSERVED.includes(r.value)).map(r => <option key={r.value} value={r.value}>Observes {r.label}</option>)}
         </select>
       )}
-      {person && !pending && (
+      {person && !pending && !QT_SALES.includes(person.role) && (
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-500">
           <input
             type="checkbox"
@@ -1649,7 +1676,7 @@ function BemmpTab() {
       const code = makerCode.trim().toUpperCase()
       if (!code) { setError('Write the E-code.'); return }
       const was = qtByCode.get(code)
-      if (was && was.role !== 'maker') { setError(`${was.name} (${code}) is ${QT_ROLES.find(r => r.value === was.role)?.label ?? was.role} in the tracker. Change the role on the Quotation tracker tab.`); return }
+      if (was && was.role !== 'maker') { setError(`${was.name} (${code}) is ${QT_ALL.find(r => r.value === was.role)?.label ?? was.role} in the tracker. Change the role on the Quotation tracker tab.`); return }
       qtSave.mutate({ ecode: code, role: 'maker', lead: false, team_lead_ecode: null }, { onSuccess: () => setMakerCode('') })
     }
     return (
@@ -1721,21 +1748,23 @@ function BemmpTab() {
   }
 
   if (sub === 'qt') {
-    const roleLabel = (v: string) => QT_ROLES.find(r => r.value === v)?.label ?? ''
+    const roleLabel = (v: string) => QT_ALL.find(r => r.value === v)?.label ?? ''
     const tlName = (c: string | null) => (c && qtByCode.get(c)?.name) || ''
     const q = search.trim().toLowerCase()
+    // Ticked for the Quotation tracker or OTS (0112): a Sales engineer needs OTS only.
+    const inQt = (r: { scope?: string[] | null }) => (r.scope ?? []).some(x => x === 'qt' || x === 'ots')
     const rows = people
-      .filter(r => (r.scope ?? []).includes('qt'))
+      .filter(inQt)
       .map(r => ({ r, p: qtByCode.get(r.code) }))
       .filter(({ r, p }) => (qtRole === 'all' || (qtRole === '' ? !p : p?.role === qtRole))
         && (!q || r.code.toLowerCase().includes(q) || (r.full_name ?? '').toLowerCase().includes(q)))
       .sort((a, b) => {
         const v = (x: typeof a) => qtSort.key === 'name' ? (x.r.full_name ?? '')
-          : qtSort.key === 'role' ? (x.p ? String(QT_ROLES.findIndex(t => t.value === x.p!.role)) : '9')
+          : qtSort.key === 'role' ? (x.p ? String(QT_ALL.findIndex(t => t.value === x.p!.role)).padStart(2, '0') : '99')
           : tlName(x.p?.team_lead_ecode ?? null) || '~'
         return (qtSort.asc ? 1 : -1) * (v(a).localeCompare(v(b)) || (a.r.full_name ?? '').localeCompare(b.r.full_name ?? ''))
       })
-    const count = (v: string) => people.filter(r => (r.scope ?? []).includes('qt') && qtByCode.get(r.code)?.role === v).length
+    const count = (v: string) => people.filter(r => inQt(r) && qtByCode.get(r.code)?.role === v).length
     const QTh = ({ k, label }: { k: 'name' | 'role' | 'tl'; label: string }) => (
       <th className="px-3 py-2.5">
         <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-ink-900"
@@ -1749,7 +1778,7 @@ function BemmpTab() {
         <div>
           <h2 className="text-lg font-semibold text-ink-900">BEMMP</h2>
           <p className="mt-0.5 text-sm text-ink-500">
-            {QT_ROLES.filter(r => r.value).map(r => `${r.label} ${count(r.value)}`).join(' · ')}
+            {QT_ALL.filter(r => r.value).map(r => `${r.label} ${count(r.value)}`).join(' · ')}
           </p>
         </div>
         {subTabs}
@@ -1762,7 +1791,7 @@ function BemmpTab() {
           </div>
           <select className="input" value={qtRole} onChange={e => setQtRole(e.target.value)}>
             <option value="all">All roles</option>
-            {QT_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+            {QT_ALL.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
         </div>
         <div className="overflow-x-auto rounded-xl border border-ink-200">
@@ -1977,7 +2006,8 @@ function BemmpTab() {
                         onChange={async () => {
                           // Taking the tracker away takes the tracker role too; refused while the person holds open requests.
                           const qp = qtByCode.get(r.code)
-                          if (on && c.id === 'qt' && qp) {
+                          const left = scope.filter(x => x !== c.id)
+                          if (on && qp && (c.id === (QT_SALES.includes(qp.role) ? 'ots' : 'qt') || ((c.id === 'qt' || c.id === 'ots') && !left.some(x => x === 'qt' || x === 'ots')))) {
                             try { await qtRemove.mutateAsync(qp.employee_id) } catch { return }
                           }
                           update.mutate({ id: r.id, patch: { scope: on ? scope.filter(x => x !== c.id) : [...scope, c.id] } })
