@@ -60,7 +60,7 @@ create table if not exists ombuds.messages (
   seq               int not null,
   author            text not null check (author in ('reporter', 'ombuds')),
   sealed            text not null,
-  sealed_for_ombuds text,
+  sealed_copy       text,             -- the author's own copy, sealed to their own key, so they can re-read it
   stamp             text,
   sent_on           date not null default current_date,
   unique (case_id, seq)
@@ -104,7 +104,8 @@ begin
 end $$;
 
 create or replace function public.speakup_create_case(
-  p_relay text, p_case_no text, p_kind text, p_reporter_pk text, p_access_hash text, p_sealed text, p_stamp text)
+  p_relay text, p_case_no text, p_kind text, p_reporter_pk text, p_access_hash text, p_sealed text, p_sealed_copy text,
+  p_stamp text)
 returns text language plpgsql security definer set search_path = ombuds, public as $$
 declare v_id uuid;
 begin
@@ -114,8 +115,8 @@ begin
   insert into ombuds.cases (case_no, kind, reporter_public_key, access_hash)
   values (p_case_no, p_kind, p_reporter_pk, ombuds.hash(p_access_hash))
   returning id into v_id;
-  insert into ombuds.messages (case_id, seq, author, sealed, stamp)
-  values (v_id, 1, 'reporter', p_sealed, p_stamp);
+  insert into ombuds.messages (case_id, seq, author, sealed, sealed_copy, stamp)
+  values (v_id, 1, 'reporter', p_sealed, p_sealed_copy, p_stamp);
   return 'ok';
 end $$;
 
@@ -130,12 +131,15 @@ begin
     'status', c.status,
     'received_on', c.received_on,
     'messages', coalesce((
-      select jsonb_agg(jsonb_build_object('seq', m.seq, 'author', m.author, 'sealed', m.sealed, 'sent_on', m.sent_on)
+      select jsonb_agg(jsonb_build_object('seq', m.seq, 'author', m.author, 'sealed', m.sealed,
+                                          'sealed_copy', case when m.author = 'reporter' then m.sealed_copy end,
+                                          'sent_on', m.sent_on)
                        order by m.seq)
       from ombuds.messages m where m.case_id = c.id), '[]'::jsonb));
 end $$;
 
-create or replace function public.speakup_add_message(p_relay text, p_case_no text, p_access_hash text, p_sealed text)
+create or replace function public.speakup_add_message(
+  p_relay text, p_case_no text, p_access_hash text, p_sealed text, p_sealed_copy text)
 returns boolean language plpgsql security definer set search_path = ombuds, public as $$
 declare c ombuds.cases%rowtype;
 begin
@@ -143,7 +147,8 @@ begin
   select * into c from ombuds.cases
    where case_no = p_case_no and access_hash = ombuds.hash(p_access_hash) for update;
   if not found then return false; end if;
-  insert into ombuds.messages (case_id, seq, author, sealed) values (c.id, ombuds.next_seq(c.id), 'reporter', p_sealed);
+  insert into ombuds.messages (case_id, seq, author, sealed, sealed_copy)
+  values (c.id, ombuds.next_seq(c.id), 'reporter', p_sealed, p_sealed_copy);
   update ombuds.cases set status = case when status in ('waiting', 'closed') then 'open' else status end,
                           closed_on = null
    where id = c.id;
@@ -169,14 +174,14 @@ returns jsonb language sql stable security definer set search_path = public as $
 $$;
 
 revoke all on function public.speakup_public_key(text) from public;
-revoke all on function public.speakup_create_case(text, text, text, text, text, text, text) from public;
+revoke all on function public.speakup_create_case(text, text, text, text, text, text, text, text) from public;
 revoke all on function public.speakup_read_case(text, text, text) from public;
-revoke all on function public.speakup_add_message(text, text, text, text) from public;
+revoke all on function public.speakup_add_message(text, text, text, text, text) from public;
 revoke all on function public.speakup_whoami() from public, anon;
 grant execute on function public.speakup_public_key(text) to anon, authenticated;
-grant execute on function public.speakup_create_case(text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.speakup_create_case(text, text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.speakup_read_case(text, text, text) to anon, authenticated;
-grant execute on function public.speakup_add_message(text, text, text, text) to anon, authenticated;
+grant execute on function public.speakup_add_message(text, text, text, text, text) to anon, authenticated;
 grant execute on function public.speakup_whoami() to authenticated;
 
 -- ---------------------------------------------------------------- ombudsperson doors
@@ -232,20 +237,20 @@ begin
     'reporter_public_key', c.reporter_public_key,
     'messages', coalesce((
       select jsonb_agg(jsonb_build_object('seq', m.seq, 'author', m.author, 'sealed', m.sealed,
-                                          'sealed_for_ombuds', m.sealed_for_ombuds, 'stamp', m.stamp,
+                                          'sealed_copy', case when m.author = 'ombuds' then m.sealed_copy end, 'stamp', m.stamp,
                                           'sent_on', m.sent_on) order by m.seq)
       from ombuds.messages m where m.case_id = c.id), '[]'::jsonb));
 end $$;
 
-create or replace function public.ombuds_reply(p_case_no text, p_sealed text, p_sealed_for_ombuds text)
+create or replace function public.ombuds_reply(p_case_no text, p_sealed text, p_sealed_copy text)
 returns void language plpgsql security definer set search_path = ombuds, public as $$
 declare c ombuds.cases%rowtype;
 begin
   if not ombuds.is_ombuds() then raise exception 'refused' using errcode = '42501'; end if;
   select * into c from ombuds.cases where case_no = p_case_no for update;
   if not found then raise exception 'No such case'; end if;
-  insert into ombuds.messages (case_id, seq, author, sealed, sealed_for_ombuds)
-  values (c.id, ombuds.next_seq(c.id), 'ombuds', p_sealed, p_sealed_for_ombuds);
+  insert into ombuds.messages (case_id, seq, author, sealed, sealed_copy)
+  values (c.id, ombuds.next_seq(c.id), 'ombuds', p_sealed, p_sealed_copy);
   update ombuds.cases set status = 'waiting', closed_on = null where id = c.id;
 end $$;
 

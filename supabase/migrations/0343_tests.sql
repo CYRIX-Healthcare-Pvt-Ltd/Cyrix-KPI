@@ -28,14 +28,14 @@ begin
   if not v_failed then raise exception 'FAIL: wrong relay key accepted'; end if;
 
   -- No keys yet: create is refused and stores nothing.
-  v_out := public.speakup_create_case(v_relay, 'SU-AAAA-BBBB', 'anonymous', 'QUJD', repeat('a', 64), 'QUJD', null);
+  v_out := public.speakup_create_case(v_relay, 'SU-AAAA-BBBB', 'anonymous', 'QUJD', repeat('a', 64), 'QUJD', 'QUJD', null);
   if v_out <> 'not_ready' then raise exception 'FAIL: create before keys gave %', v_out; end if;
   if exists (select 1 from ombuds.cases) then raise exception 'FAIL: a case was stored before keys'; end if;
 
   update ombuds.config set public_key = 'UEs=';
-  v_out := public.speakup_create_case(v_relay, 'SU-AAAA-BBBB', 'anonymous', 'QUJD', repeat('a', 64), 'QUJD', null);
+  v_out := public.speakup_create_case(v_relay, 'SU-AAAA-BBBB', 'anonymous', 'QUJD', repeat('a', 64), 'QUJD', 'QUJD', null);
   if v_out <> 'ok' then raise exception 'FAIL: create gave %', v_out; end if;
-  v_out := public.speakup_create_case(v_relay, 'SU-AAAA-BBBB', 'anonymous', 'QUJD', repeat('a', 64), 'QUJD', null);
+  v_out := public.speakup_create_case(v_relay, 'SU-AAAA-BBBB', 'anonymous', 'QUJD', repeat('a', 64), 'QUJD', 'QUJD', null);
   if v_out <> 'taken' then raise exception 'FAIL: duplicate case gave %', v_out; end if;
 
   -- The stored hash is not the hash that was sent.
@@ -49,7 +49,7 @@ begin
   end if;
   v_j := public.speakup_read_case(v_relay, 'SU-AAAA-BBBB', repeat('a', 64));
   if jsonb_array_length(v_j -> 'messages') <> 1 then raise exception 'FAIL: read gave %', v_j; end if;
-  if not public.speakup_add_message(v_relay, 'SU-AAAA-BBBB', repeat('a', 64), 'REVG') then
+  if not public.speakup_add_message(v_relay, 'SU-AAAA-BBBB', repeat('a', 64), 'REVG', 'REVG') then
     raise exception 'FAIL: follow-up refused';
   end if;
 
