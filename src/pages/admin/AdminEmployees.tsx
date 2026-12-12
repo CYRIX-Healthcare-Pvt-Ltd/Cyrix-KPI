@@ -542,10 +542,27 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
         function_name: pick(r, 'function', 'function_name', 'business unit', 'businessunit'),
         manager_ecode: pick(r, 'reportingmanager_code', 'reporting manager code', 'manager ecode', 'manager code'),
         work_email: pick(r, 'email', 'work email'),
+        // Date of birth (0338; the user, 12 Dec): kept apart from the record, only the day ever shown.
+        dob: pick(r, 'date_of_birth', 'dob', 'date of birth', 'birth date'),
       })).filter(r => r.ecode && r.full_name)
 
       if (parsed.length === 0) {
         setError('No rows had both an employee code and a name. Check the column headers.')
+        return
+      }
+      /*
+        The DOB column (the user, 12 Dec): some dates are enough to upload; none at all under the header is refused.
+        A date that cannot be read names its rows.
+      */
+      if (!parsed.some(r => r.dob)) {
+        setRows(null)
+        setError('DOB value missing. Fill the Date_of_Birth column and upload again.')
+        return
+      }
+      const badDob = parsed.filter(r => r.dob && !dobIso(r.dob)).map(r => `row ${r.row} (${r.ecode})`)
+      if (badDob.length) {
+        setRows(null)
+        setError(`DOB not a date on ${badDob.slice(0, 5).join(', ')}${badDob.length > 5 ? ` and ${badDob.length - 5} more` : ''}.`)
         return
       }
       /*
@@ -726,6 +743,13 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
       }
       const lineFailure = (await Promise.all(lineWrites)).find(r => r.error)?.error
       if (lineFailure) throw new Error(friendlyError(lineFailure))
+
+      // Dates of birth (0338): the rows that have one; a blank leaves the person's date as it was.
+      const dobs = rows.filter(r => r.dob && dobIso(r.dob)).map(r => ({ ecode: r.ecode.toUpperCase(), dob: dobIso(r.dob) }))
+      if (dobs.length) {
+        const { error: dobErr } = await supabase.rpc('set_employee_dobs', { p_rows: dobs })
+        if (dobErr) throw new Error(friendlyError(dobErr))
+      }
 
       /*
         Anybody not in the file has left.
@@ -961,7 +985,7 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
           <p className="text-sm text-ink-600">
             Start from the template, or upload your own Excel or CSV. Column headers are
             matched loosely — recognised names include Employee_Code, Employee_Name,
-            Designation, Department, Function, ReportingManager_Code and Email.
+            Designation, Department, Function, ReportingManager_Code, Email and Date_of_Birth.
           </p>
           <div className="flex flex-wrap gap-2">
             {/*
@@ -978,17 +1002,19 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
               onClick={() => downloadTemplate(
                 'cyrix-employees-template.xlsx',
                 ['Employee_Code', 'Employee_Name', 'Designation', 'Department',
-                 'Function', 'ReportingManager_Code', 'Email'],
+                 'Function', 'ReportingManager_Code', 'Email', 'Date_of_Birth'],
                 [
                   {
                     Employee_Code: 'E8888', Employee_Name: 'Kevin - Test',
                     Designation: 'MIS', Department: 'AI', Function: 'Care 360',
                     ReportingManager_Code: 'E9999', Email: 'kevin.test@cyrix.in',
+                    Date_of_Birth: '15-08-1995',
                   },
                   {
                     Employee_Code: 'E9999', Employee_Name: 'Saranya - Test',
                     Designation: 'Manager', Department: 'AI', Function: 'Care 360',
                     ReportingManager_Code: 'E2', Email: 'saranya.test@cyrix.in',
+                    Date_of_Birth: '26-01-1990',
                   },
                 ],
               )}
@@ -1054,4 +1080,26 @@ function Field({
       />
     </div>
   )
+}
+
+/**
+ * A date of birth from the sheet as yyyy-mm-dd, or null. Excel gives a date cell as its serial number; typed ones are
+ * read day first (15-08-1995, 15/08/1995, 15.08.1995) or year first (1995-08-15). Before today and after 1930 only.
+ */
+function dobIso(v: string): string | null {
+  const t = v.trim()
+  let y = 0, m = 0, d = 0
+  if (/^\d+(\.\d+)?$/.test(t) && Number(t) > 9000 && Number(t) < 80000) {
+    const at = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(t)) * 86400000)
+    y = at.getUTCFullYear(); m = at.getUTCMonth() + 1; d = at.getUTCDate()
+  } else {
+    let x = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/)
+    if (x) { y = +x[1]; m = +x[2]; d = +x[3] }
+    else if ((x = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) { d = +x[1]; m = +x[2]; y = +x[3] }
+    else return null
+  }
+  const at = new Date(Date.UTC(y, m - 1, d))
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== m - 1 || at.getUTCDate() !== d) return null
+  const iso = at.toISOString().slice(0, 10)
+  return iso >= '1930-01-01' && iso < new Date().toISOString().slice(0, 10) ? iso : null
 }
