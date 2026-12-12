@@ -76,7 +76,7 @@ jobs:
             echo "--- deploying $name"
             # Webhooks, cron and mail callers send no sign-in: these stay open (as live, 21 Nov 2026).
             open=""
-            case " task-mail travel-mail travel-photos bemp-ticket place-link qt-mail push mail-events whatsapp-webhook " in *" $name "*) open="--no-verify-jwt";; esac
+            case " task-mail travel-mail travel-photos bemp-ticket place-link qt-mail push mail-events whatsapp-webhook speak-up-mail " in *" $name "*) open="--no-verify-jwt";; esac
             supabase functions deploy "$name" --project-ref "$PROJECT_REF" --yes $open
             found=$((found + 1))
           done
