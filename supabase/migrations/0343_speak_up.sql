@@ -150,6 +150,17 @@ begin
   return true;
 end $$;
 
+-- Where the new-case email goes. Asked by the speak-up-mail edge function (service role) with the relay
+-- secret it was handed, so the function needs no copy of the secret of its own.
+create or replace function public.speakup_notify_to(p_relay text)
+returns text language plpgsql stable security definer set search_path = ombuds, public as $$
+begin
+  if not ombuds.relay_ok(p_relay) then raise exception 'refused' using errcode = '42501'; end if;
+  return (select notify_to from ombuds.config where id = 1);
+end $$;
+revoke all on function public.speakup_notify_to(text) from public, anon, authenticated;
+grant execute on function public.speakup_notify_to(text) to service_role;
+
 -- The named sender's name and code, asked with their own token, used once to build the sealed stamp.
 create or replace function public.speakup_whoami()
 returns jsonb language sql stable security definer set search_path = public as $$
