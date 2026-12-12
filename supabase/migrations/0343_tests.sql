@@ -1,4 +1,4 @@
--- 0338 Speak Up — self-test. Run as a superuser after 0338. Success is: ERROR:  TEST_OK
+-- 0343 Speak Up — self-test. Run as a superuser after 0343. Success is: ERROR:  TEST_OK
 -- Nothing it does is kept: it always ends by raising.
 do $$
 declare

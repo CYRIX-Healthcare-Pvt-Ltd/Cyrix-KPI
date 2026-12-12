@@ -1,5 +1,5 @@
 -- =====================================================================
--- Cyrix KPI  ·  0338  ·  Speak Up: concerns to the ombudsperson, sealed
+-- Cyrix KPI  ·  0343  ·  Speak Up: concerns to the ombudsperson, sealed
 --
 -- Adrian (12 Dec 2026): staff raise a concern with the ombudsperson, named
 -- or anonymous. Only the ombudsperson can read it; for an anonymous one,
