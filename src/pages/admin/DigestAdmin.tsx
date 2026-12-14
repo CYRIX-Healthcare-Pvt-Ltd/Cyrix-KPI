@@ -462,6 +462,8 @@ export default function DigestAdmin() {
   if (d.kind !== 'vacancy' && d.kind !== 'meeting' && !SHUTS(d.kind) && !d.until) missing.push('Show until')
   if (d.to === 'chosen' && !d.direct.length && !d.fns.length && !d.mgrs.length && !d.ecodes.length) missing.push('Send to')
   const ready = missing.length === 0
+  /** A test goes to its testers only, so Send to can still be empty (the user, 14 Dec). */
+  const testReady = missing.every(m => m === 'Send to')
 
   const previewPost: PreviewPost = {
     kind: d.kind, title: d.title.trim() || (d.kind === 'poll' ? 'Your question' : 'Your title'), body: d.body,
@@ -748,7 +750,7 @@ export default function DigestAdmin() {
         <button type="button" className="btn-secondary" onClick={() => setPreviewing(true)}>
           <Eye className="h-4 w-4" /> Preview
         </button>
-        <button type="button" className="btn-secondary" disabled={!ready} onClick={() => setTesting(v => !v)}>
+        <button type="button" className="btn-secondary" disabled={!testReady} onClick={() => setTesting(v => !v)}>
           <FlaskConical className="h-4 w-4" /> Send test
         </button>
         {d.id && d.wasPublished && (
