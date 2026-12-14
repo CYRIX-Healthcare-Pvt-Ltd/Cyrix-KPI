@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BellRing, Download, Loader2, Mail } from 'lucide-react'
 import { supabase, friendlyError } from '@/lib/supabase'
-import { useAuth } from '@/contexts/AuthContext'
 
 /**
  * A Digest Upload's files (0345; the user, 14 Dec: "hr can download it zip file inside it should have all uploaded
@@ -32,14 +31,12 @@ export function useUploadList(postId: string, enabled = true) {
   })
 }
 type MailStatus = { count: number; last_seq: number | null; last_at: string | null; sent: number; waiting: number; failed: number; today: boolean } | null
-const isTestLogin = (ecode?: string | null) => ['E6666', 'E7777', 'E8888', 'E9999'].includes((ecode ?? '').trim().toUpperCase())
 const fmtAt = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b(am|pm)\b/i, m => m.toLowerCase())
 
 export default function UploadFiles({ postId, title, published }: { postId: string; title: string; published: boolean }) {
   const { data: items = [], refetch } = useUploadList(postId)
-  // Mail the missing (0346; the user, 14 Dec): test logins first.
-  const { employee } = useAuth()
-  const canMail = isTestLogin(employee?.ecode)
+  // Mail the missing (0346): every desk since the user's "make it live for all desks" (14 Dec).
+  const canMail = true
   const { data: mail, refetch: refetchMail } = useQuery({
     queryKey: ['digest_upload_mail_status', postId],
     enabled: canMail && published,
