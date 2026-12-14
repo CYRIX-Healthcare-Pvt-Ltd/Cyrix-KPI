@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 import { supabase, friendlyError } from '@/lib/supabase'
 import { Alert } from '@/components/ui'
-import { useAuth } from '@/contexts/AuthContext'
 import UploadFiles from '@/components/DigestUploadFiles'
 
 /**
@@ -53,8 +52,6 @@ const timerTyped = (sec: number | null) => (sec == null ? '' : `${Math.floor(sec
 const ASKS = (k: Kind) => k === 'form' || k === 'quiz'
 /** Ends at its Closes time: a poll, a form, a quiz, an Upload (0345). */
 const SHUTS = (k: Kind) => k === 'poll' || ASKS(k) || k === 'upload'
-/** The Upload pill is for the test logins first (the user, 14 Dec). */
-const isTestLogin = (ecode?: string | null) => ['E6666', 'E7777', 'E8888', 'E9999'].includes((ecode ?? '').trim().toUpperCase())
 const kindOf = (k: Kind) => KINDS.find(([x]) => x === k) ?? KINDS[0]
 /** The kinds that are like news: words, a picture, likes. */
 const LIKABLE = new Set<Kind>(['news', 'announcement', 'alert', 'notice', 'vacancy', 'video'])
@@ -202,7 +199,6 @@ async function uploadFile(file: File): Promise<string> {
 
 export default function DigestAdmin() {
   const qc = useQueryClient()
-  const { employee } = useAuth()
   const [d, setD] = useState<Draft>(EMPTY)
   const [uploading, setUploading] = useState(false)
   const [done, setDone] = useState<string | null>(null)
@@ -494,7 +490,7 @@ export default function DigestAdmin() {
 
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center gap-2">
-          {KINDS.filter(([k]) => k !== 'upload' || isTestLogin(employee?.ecode) || d.kind === 'upload').map(([k, word, Icon]) => (
+          {KINDS.map(([k, word, Icon]) => (
             <button key={k} type="button" onClick={() => set({
               kind: k,
               color: d.color === KIND_COLOR[d.kind] ? KIND_COLOR[k] : d.color,
