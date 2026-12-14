@@ -75,7 +75,7 @@ export default function UploadFiles({ postId, title, published }: { postId: stri
       const { data, error } = await supabase.rpc('digest_upload_mail', { p_id: postId })
       if (error) throw new Error(friendlyError(error))
       const r = data as { seq: number; n: number }
-      setMsg({ ok: true, text: `${r.seq === 0 ? 'Mail' : `Reminder ${r.seq}`} going to ${r.n} people. About 25 a minute.` })
+      setMsg({ ok: true, text: `${r.seq === 0 ? 'Mail' : `Reminder ${r.seq}`} going to ${r.n} people. About 20 a minute.` })
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(null); void refetchMail() }
   }
 

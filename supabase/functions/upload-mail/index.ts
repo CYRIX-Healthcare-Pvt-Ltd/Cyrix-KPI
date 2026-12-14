@@ -6,8 +6,9 @@ import { LOGO_WHITE_PNG } from '../qt-mail/logo.ts'
  * Digest Upload mails (KPI 0346; the user, 14 Dec): to everybody a post was sent to who has not uploaded yet.
  * The first press is the request, each later press "Reminder n". The directors E1, E2, E3 are never in the list.
  *
- * pg_cron calls this every minute while mails wait (digest_upload_mail_call, push key). Each call claims 25 and sends
- * them two seconds apart: Microsoft 365 takes about 30 a minute from one mailbox, so 1,200 mails take about 50 minutes.
+ * pg_cron calls this every minute while mails wait (digest_upload_mail_call, push key). Each call claims 20 and sends
+ * them a second apart, one batch at a time (0347): Microsoft 365 takes about 30 a minute from one mailbox, so 1,200
+ * mails take about an hour.
  * Anybody who uploads in the meantime is skipped by the claim.
  *
  * Deploy:  supabase functions deploy upload-mail --no-verify-jwt
@@ -109,7 +110,7 @@ Deno.serve(async req => {
     return json({ sample: out })
   }
 
-  const { data, error } = await db.rpc('digest_upload_mail_claim', { p_limit: 25 })
+  const { data, error } = await db.rpc('digest_upload_mail_claim', { p_limit: 20 })
   if (error) return json({ error: error.message }, 500)
   const rows = (data ?? []) as Row[]
   let sent = 0, failed = 0, noAddress = 0
@@ -123,7 +124,7 @@ Deno.serve(async req => {
       failed++
       await db.rpc('digest_upload_mail_done', { p_id: r.id, p_error: (e as Error).message.slice(0, 300) })
     }
-    if (i < rows.length - 1) await new Promise(res => setTimeout(res, 2000))
+    if (i < rows.length - 1) await new Promise(res => setTimeout(res, 1000))
   }
   return json({ claimed: rows.length, sent, failed, noAddress })
 })
