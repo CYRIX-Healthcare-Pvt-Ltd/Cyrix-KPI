@@ -71,7 +71,6 @@ export default function CalAdmin({ header }: { header: React.ReactNode }) {
   })
 
   const people = data?.people ?? []
-  const leads = useMemo(() => people.filter(p => ['lead', 'manager'].includes(p.role)).sort((a, b) => a.name.localeCompare(b.name)), [people])
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
     const v = (p: CalPerson) => sort.key === 'name' ? p.name : sort.key === 'role' ? String(ROLES.findIndex(r => r.value === p.role))
@@ -109,7 +108,7 @@ export default function CalAdmin({ header }: { header: React.ReactNode }) {
 
   const form = (
     <div className="space-y-3 rounded-xl border border-ink-200 p-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_11rem_1fr]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_11rem]">
         <div className="relative">
           <input className="input" placeholder="Name or E-code" value={draft.ecode} disabled={editing !== 'new'} autoComplete="off"
             aria-label="Name or E-code" onChange={e => { setDraft(d => ({ ...d, ecode: e.target.value })); setErr(null) }} />
@@ -128,10 +127,6 @@ export default function CalAdmin({ header }: { header: React.ReactNode }) {
         </div>
         <select className="input" aria-label="Role" value={draft.role} onChange={e => setDraft(d => ({ ...d, role: e.target.value }))}>
           {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-        </select>
-        <select className="input" aria-label="Reports to" value={draft.reports_to} onChange={e => setDraft(d => ({ ...d, reports_to: e.target.value }))}>
-          <option value="">Reports to: nobody</option>
-          {leads.filter(l => l.ecode !== draft.ecode.trim().toUpperCase()).map(l => <option key={l.ecode} value={l.ecode}>{l.name} ({l.ecode}) · {roleLabel(l.role)}</option>)}
         </select>
       </div>
       <div className="flex flex-wrap items-center gap-3">
