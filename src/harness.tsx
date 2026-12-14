@@ -30,7 +30,6 @@ import { Alert } from './components/ui'
 import { TimeLeft } from './components/TimeLeft'
 import { BANDS } from './lib/bands'
 import { BulkAssign } from './pages/admin/SwAdmin'
-import SpareFields from './pages/admin/SpareFields'
 import './index.css'
 
 /* A 1x1 JPEG stands in for the base64 photo carried on the employee row —
@@ -187,11 +186,6 @@ function BrandPanel() {
 function UploadPanel() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4">
-      {/* The custom fields editor, which talks to the real table — so on
-          a machine with database access this shows real rows, and on one
-          without it shows the empty state. Either way the chrome is
-          checkable without signing in. */}
-      <SpareFields />
       <BulkAssign<string>
         title="Assign roles from a sheet"
         help="Two columns: the employee code, and the role."
@@ -587,7 +581,7 @@ function LastDays() {
   )
 }
 
-// SpareFields is a react-query consumer, so it needs a client. `retry:
+// A react-query client for anything here that reads the database. `retry:
 // false` so a machine with no database access shows the empty state at
 // once rather than three failed attempts' worth of spinner.
 const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })

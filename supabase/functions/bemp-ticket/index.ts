@@ -233,12 +233,14 @@ Deno.serve(async req => {
     if (!/^(AP\d+|PMPT_\d{3,})$/.test(String(asked.ticket ?? '').trim().toUpperCase())) return json({ error: 'Not a live ticket' }, 400)
     fromExpert = true
   }
-  const { data: prof } = service ? { data: null } : await admin.from('profiles').select('ecode').eq('id', me!.user!.id).maybeSingle()
+  // Who is asking, from the employee list (KPI 0344, 14 Dec: Spare's copy of it, profiles, is gone).
+  const { data: prof } = service ? { data: null } : await admin.from('employees').select('ecode').eq('auth_user_id', me!.user!.id).maybeSingle()
   let open = service || fromExpert || TEST.has(String(prof?.ecode ?? '').toUpperCase())
   if (!open && typeof asked.claim === 'string' && /^[0-9a-f-]{36}$/i.test(asked.claim)) {
     const { data: allowed } = await db.rpc('travel_has_access')
     const { data: claim } = await admin.from('te_claims').select('employee_id').eq('id', asked.claim).maybeSingle()
-    const { data: owner } = claim ? await admin.from('profiles').select('ecode').eq('id', claim.employee_id).maybeSingle() : { data: null }
+    // te_claims.employee_id is the employee's id; profiles was keyed by sign-in id, so this never found the owner.
+    const { data: owner } = claim ? await admin.from('employees').select('ecode').eq('id', claim.employee_id).maybeSingle() : { data: null }
     open = !!allowed && TEST.has(String(owner?.ecode ?? '').toUpperCase())
   }
   if (!open) return json({ error: 'Ticket lookup is not open for you yet' }, 403)

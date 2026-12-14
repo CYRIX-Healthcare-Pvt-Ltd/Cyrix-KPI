@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { pick, bigDeactivation } from './sheet'
-import { normaliseRole, saysAdmin, SPARE_ROLES } from './spareRoles'
 
 /**
  * The two failure modes of a bulk upload are both silent.
@@ -44,64 +43,6 @@ describe('reading a column somebody named themselves', () => {
     // A sheet with both columns present but the first one empty should
     // use the second, not give up.
     expect(pick(row, 'Empty', 'employee_code')).toBe('CT655')
-  })
-})
-
-describe('reading a role somebody typed', () => {
-  it('knows each of the three however it is written', () => {
-    for (const [raw, expected] of [
-      ['Engineer', 'engineer'],
-      ['engineer', 'engineer'],
-      ['ENG', 'engineer'],
-      ['Technician', 'engineer'],
-      ['Project Manager', 'project_manager'],
-      ['project_manager', 'project_manager'],
-      ['PM', 'project_manager'],
-      ['Purchase', 'purchase'],
-      ['purchasing', 'purchase'],
-      ['Procurement', 'purchase'],
-    ] as const) {
-      expect(normaliseRole(raw)).toBe(expected)
-    }
-  })
-
-  it('does not treat admin as a role, because it is not one', () => {
-    // Administering is something people also do (migration 0069), so it
-    // arrives on its own flag. A sheet saying "Admin" in the role column
-    // is missing the actual job and must be refused rather than guessed.
-    expect(normaliseRole('Admin')).toBeNull()
-    expect(normaliseRole('Administrator')).toBeNull()
-  })
-
-  it('refuses a word it does not know rather than guessing one', () => {
-    // The dangerous version of this returns 'engineer' for anything
-    // unrecognised: the upload then reports success while handing
-    // somebody a role from a typo.
-    for (const raw of ['supervisor', 'store keeper', 'xyz', '', '   ']) {
-      expect(normaliseRole(raw)).toBeNull()
-    }
-  })
-
-  it('reads "also an admin" from either column, or from neither', () => {
-    // A separate Admin column…
-    for (const yes of ['Yes', 'y', 'TRUE', '1', 'Admin']) expect(saysAdmin(yes)).toBe(true)
-    // …or squeezed into the role cell, which is what people do when
-    // there is no Admin column to put it in.
-    expect(saysAdmin('Project manager, Admin')).toBe(true)
-    expect(saysAdmin('Engineer + administrator')).toBe(true)
-
-    for (const no of ['', '   ', 'No', 'false', '0', 'Engineer', 'Purchase']) {
-      expect(saysAdmin(no)).toBe(false)
-    }
-  })
-
-  it('offers every role it can parse, so the table and the sheet agree', () => {
-    // A role in the picker that the importer cannot read would be
-    // assignable by hand and silently skipped in bulk.
-    for (const r of SPARE_ROLES) {
-      expect(normaliseRole(r.label)).toBe(r.value)
-      expect(normaliseRole(r.value)).toBe(r.value)
-    }
   })
 })
 
