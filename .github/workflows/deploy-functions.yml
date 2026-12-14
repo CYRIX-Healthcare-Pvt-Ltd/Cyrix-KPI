@@ -75,8 +75,10 @@ jobs:
             [ -f "$dir/index.ts" ] || continue
             echo "--- deploying $name"
             # Webhooks, cron and mail callers send no sign-in: these stay open (as live, 21 Nov 2026).
+            # revive-mail (7 Dec) and travel-bill-read (cron te-bill-ai, 14 Dec) are open live too: without them here
+            # the next push would have turned sign-in on and their calls would be refused.
             open=""
-            case " task-mail travel-mail travel-photos bemp-ticket place-link qt-mail push mail-events whatsapp-webhook speak-up-mail " in *" $name "*) open="--no-verify-jwt";; esac
+            case " task-mail travel-mail travel-photos bemp-ticket place-link qt-mail push mail-events whatsapp-webhook speak-up-mail revive-mail travel-bill-read " in *" $name "*) open="--no-verify-jwt";; esac
             supabase functions deploy "$name" --project-ref "$PROJECT_REF" --yes $open
             found=$((found + 1))
           done
