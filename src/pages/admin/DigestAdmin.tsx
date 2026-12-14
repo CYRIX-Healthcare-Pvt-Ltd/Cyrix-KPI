@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { htmlToMd } from '@/lib/htmlToMd'
 import clsx from 'clsx'
 import DurationPicker from '@/components/DurationPicker'
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { supabase, friendlyError } from '@/lib/supabase'
 import { Alert } from '@/components/ui'
-import UploadFiles from '@/components/DigestUploadFiles'
+import UploadFiles, { useUploadList } from '@/components/DigestUploadFiles'
 
 /**
  * Posting to Cyrix Digest (0163), for HR Admin and IT Admin: news, or a
@@ -933,7 +933,7 @@ type Person = {
   /** Their reporting manager (0211). */
   manager_name: string | null; manager_ecode: string | null
 }
-type Lens = 'opened' | 'not_opened' | 'liked' | 'not_liked' | 'commented' | 'joined' | 'not_joined' | 'voted' | 'not_voted' | 'answered' | 'not_answered' | 'watched' | 'not_watched'
+type Lens = 'opened' | 'not_opened' | 'liked' | 'not_liked' | 'commented' | 'joined' | 'not_joined' | 'voted' | 'not_voted' | 'answered' | 'not_answered' | 'watched' | 'not_watched' | 'uploaded' | 'not_uploaded'
 
 /** A setting as a tile with its tick box (0256, 0258): the same size and look for each. */
 function Tick({ on, onChange, label, icon: Icon, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; icon?: typeof EyeOff; disabled?: boolean }) {
@@ -1034,6 +1034,9 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
     qc.invalidateQueries({ queryKey: ['digest_people', row.id] })
   }
 
+  // An Upload post (the user, 14 Dec: "opened, not opened etc, need uploaded also"): who sent their file, and when.
+  const { data: uploads } = useUploadList(row.id, row.kind === 'upload')
+  const upAt = useMemo(() => new Map((uploads ?? []).filter(x => x.path).map(x => [x.ecode, x.uploaded_at])), [uploads])
   const all = people ?? []
   const n = all.length || 1
   const test: Record<Lens, (p: Person) => boolean> = {
@@ -1043,6 +1046,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
     voted: p => !!p.voted, not_voted: p => !p.voted,
     answered: p => !!p.answered_at, not_answered: p => !p.answered_at,
     watched: p => (p.watched_seconds ?? 0) > 0, not_watched: p => !p.watched_seconds,
+    uploaded: p => upAt.has(p.ecode), not_uploaded: p => !upAt.has(p.ecode),
   }
   const tiles: Array<[Lens, string, number]> = [
     ['opened', 'Opened', all.filter(test.opened).length],
@@ -1052,6 +1056,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
     ...(row.kind === 'poll' ? [['voted', 'Voted', all.filter(test.voted).length] as [Lens, string, number]] : []),
     ...(ASKS(row.kind) ? [['answered', 'Answered', all.filter(test.answered).length] as [Lens, string, number]] : []),
     ...(row.kind === 'video' ? [['watched', 'Watched', all.filter(test.watched).length] as [Lens, string, number]] : []),
+    ...(row.kind === 'upload' ? [['uploaded', 'Uploaded', all.filter(test.uploaded).length] as [Lens, string, number]] : []),
   ]
   const lenses: Array<[Lens, string]> = [
     ['opened', 'Opened'], ['not_opened', 'Not opened'],
@@ -1061,6 +1066,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
     ...(row.kind === 'poll' ? [['voted', 'Voted'], ['not_voted', 'Not voted']] as Array<[Lens, string]> : []),
     ...(ASKS(row.kind) ? [['answered', 'Answered'], ['not_answered', 'Not answered']] as Array<[Lens, string]> : []),
     ...(row.kind === 'video' ? [['watched', 'Watched'], ['not_watched', 'Not watched']] as Array<[Lens, string]> : []),
+    ...(row.kind === 'upload' ? [['uploaded', 'Uploaded'], ['not_uploaded', 'Not uploaded']] as Array<[Lens, string]> : []),
   ]
   const f = find.trim().toLowerCase()
   const list = all.filter(test[lens]).filter(p => !f || `${p.full_name} ${p.ecode} ${p.department ?? ''} ${p.function_name ?? ''}`.toLowerCase().includes(f))
@@ -1136,7 +1142,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
       </div>
       {showList && (() => {
         // Every column sorts (the user, 15 Oct): click once for A–Z / earliest / fewest, again to reverse.
-        const lastKey = row.kind === 'video' ? 'watched' : LIKABLE.has(row.kind) ? 'liked' : row.kind === 'poll' ? 'voted' : ASKS(row.kind) ? 'answered' : 'joins'
+        const lastKey = row.kind === 'upload' ? 'uploaded' : row.kind === 'video' ? 'watched' : LIKABLE.has(row.kind) ? 'liked' : row.kind === 'poll' ? 'voted' : ASKS(row.kind) ? 'answered' : 'joins'
         const val = (p: Person, k: string): string | number => {
           switch (k) {
             case 'name': return p.full_name.toLowerCase()
@@ -1146,6 +1152,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
             case 'opened': return p.opened_at ?? ''
             case 'last': return p.last_opened ?? ''
             case 'watched': return p.watched_seconds ?? 0
+            case 'uploaded': return upAt.get(p.ecode) ?? ''
             case 'liked': return p.liked_at ?? ''
             case 'voted': return (p.voted ?? '').toLowerCase()
             case 'answered': return p.answered_at ?? ''
@@ -1172,7 +1179,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
             <tr className="text-left text-xs font-semibold uppercase tracking-wide text-ink-500">
               <Th k="name" label="Name" /><Th k="ecode" label="E-code" /><Th k="dept" label="Department" /><Th k="func" label="Function" />
               <Th k="opened" label="First opened" /><Th k="last" label="Last opened" />
-              <Th k={lastKey} label={{ watched: 'Watched', liked: 'Liked', voted: 'Answer', answered: row.kind === 'quiz' ? 'Score' : 'Answered', joins: 'Join clicks' }[lastKey]!} right={lastKey === 'joins'} />
+              <Th k={lastKey} label={{ watched: 'Watched', liked: 'Liked', voted: 'Answer', answered: row.kind === 'quiz' ? 'Score' : 'Answered', joins: 'Join clicks', uploaded: 'Uploaded' }[lastKey]!} right={lastKey === 'joins'} />
               {lastKey === 'joins' && <><Th k="firstjoin" label="First joined" /><Th k="lastjoin" label="Last joined" /></>}
             </tr>
           </thead>
@@ -1185,7 +1192,9 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
                 <td className="px-3 py-1.5 text-ink-600">{p.function_name ?? '—'}</td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-ink-600">{p.opened_at ? `${fmtAmPm(p.opened_at)}${p.opens > 1 ? ` · ×${p.opens}` : ''}` : '—'}</td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-ink-600">{p.last_opened && p.opens > 1 ? fmtAmPm(p.last_opened) : '—'}</td>
-                {row.kind === 'video'
+                {row.kind === 'upload'
+                  ? <td className="whitespace-nowrap px-3 py-1.5 text-ink-600">{upAt.get(p.ecode) ? fmtAmPm(upAt.get(p.ecode)!) : '—'}</td>
+                  : row.kind === 'video'
                   ? <td className="whitespace-nowrap px-3 py-1.5 text-ink-600">{p.watched_seconds ? `${mins(p.watched_seconds)}${p.video_seconds ? ` of ${mins(p.video_seconds)} · ${pct(p)}` : ''}` : '—'}</td>
                   : LIKABLE.has(row.kind)
                   ? <td className="whitespace-nowrap px-3 py-1.5 text-ink-600">{p.liked_at ? fmtAmPm(p.liked_at) : '—'}</td>
