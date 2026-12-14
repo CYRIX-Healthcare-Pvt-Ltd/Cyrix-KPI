@@ -11,10 +11,12 @@ import { buildDigestWorkbook, type QuizScore } from '@/lib/digestExcel'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Newspaper, Video, ImagePlus, Loader2, Send, Pencil, Trash2, ChevronDown, ChevronRight, Heart, MessageCircle, MousePointerClick, X, Search, BarChart3, Plus,
-  Megaphone, TriangleAlert, Pin, Briefcase, Eye, ClipboardList, FileText, PlayCircle, FlaskConical, BellRing, Trophy, EyeOff, Shuffle, RotateCcw, Check, Undo2, ChevronLeft,
+  Megaphone, TriangleAlert, Pin, Briefcase, Eye, ClipboardList, FileText, PlayCircle, FileUp, FlaskConical, BellRing, Trophy, EyeOff, Shuffle, RotateCcw, Check, Undo2, ChevronLeft,
 } from 'lucide-react'
 import { supabase, friendlyError } from '@/lib/supabase'
 import { Alert } from '@/components/ui'
+import { useAuth } from '@/contexts/AuthContext'
+import UploadFiles from '@/components/DigestUploadFiles'
 
 /**
  * Posting to Cyrix Digest (0163), for HR Admin and IT Admin: news, or a
@@ -23,17 +25,17 @@ import { Alert } from '@/components/ui'
  * post shows its likes and comments, and a meeting shows who clicked Join,
  * how often, first and last.
  */
-type Kind = 'news' | 'announcement' | 'alert' | 'notice' | 'vacancy' | 'meeting' | 'poll' | 'form' | 'video' | 'quiz'
+type Kind = 'news' | 'announcement' | 'alert' | 'notice' | 'vacancy' | 'meeting' | 'poll' | 'form' | 'video' | 'quiz' | 'upload'
 /** Every kind, its word and its icon (0170; the user: "announcement, alerts, notice, vacancy"). */
 const KINDS: Array<[Kind, string, typeof Newspaper]> = [
   ['news', 'News', Newspaper], ['announcement', 'Announcement', Megaphone], ['alert', 'Alert', TriangleAlert],
   ['notice', 'Notice', Pin], ['vacancy', 'Vacancy', Briefcase], ['meeting', 'Meeting', Video], ['poll', 'Poll', BarChart3],
-  ['form', 'Form', ClipboardList], ['quiz', 'Quiz', Trophy], ['video', 'Video', PlayCircle],
+  ['form', 'Form', ClipboardList], ['quiz', 'Quiz', Trophy], ['video', 'Video', PlayCircle], ['upload', 'Upload', FileUp],
 ]
 /** Each kind starts in a colour of its own (the user, 5 Nov: "every modules default color is purple, for each make it unique"). */
 const KIND_COLOR: Record<Kind, string> = {
   news: 'blue', announcement: 'orange', alert: 'red', notice: 'amber', vacancy: 'teal', meeting: 'green',
-  poll: 'pink', form: 'violet', quiz: '#4f46e5', video: '#0891b2',
+  poll: 'pink', form: 'violet', quiz: '#4f46e5', video: '#0891b2', upload: '#059669',
 }
 /** A quiz timer as typed, in minutes.seconds (0258; the user, 5 Nov: "0.2 mins means 20 secs"): seconds, or null for none, or NaN. */
 const timerSeconds = (t: string): number | null => {
@@ -49,6 +51,10 @@ const timerText = (sec: number) => [Math.floor(sec / 60) && `${Math.floor(sec / 
 const timerTyped = (sec: number | null) => (sec == null ? '' : `${Math.floor(sec / 60)}${sec % 60 ? '.' + (sec % 10 === 0 ? sec % 60 / 10 : String(sec % 60).padStart(2, '0')) : ''}`)
 /** A form or a quiz: questions, answers, a closing time (0181, 0253). */
 const ASKS = (k: Kind) => k === 'form' || k === 'quiz'
+/** Ends at its Closes time: a poll, a form, a quiz, an Upload (0345). */
+const SHUTS = (k: Kind) => k === 'poll' || ASKS(k) || k === 'upload'
+/** The Upload pill is for the test logins first (the user, 14 Dec). */
+const isTestLogin = (ecode?: string | null) => ['E6666', 'E7777', 'E8888', 'E9999'].includes((ecode ?? '').trim().toUpperCase())
 const kindOf = (k: Kind) => KINDS.find(([x]) => x === k) ?? KINDS[0]
 /** The kinds that are like news: words, a picture, likes. */
 const LIKABLE = new Set<Kind>(['news', 'announcement', 'alert', 'notice', 'vacancy', 'video'])
@@ -196,6 +202,7 @@ async function uploadFile(file: File): Promise<string> {
 
 export default function DigestAdmin() {
   const qc = useQueryClient()
+  const { employee } = useAuth()
   const [d, setD] = useState<Draft>(EMPTY)
   const [uploading, setUploading] = useState(false)
   const [done, setDone] = useState<string | null>(null)
@@ -264,7 +271,7 @@ export default function DigestAdmin() {
       if (error) throw new Error(friendlyError(error))
       // A poll ends when it closes, a vacancy on its Apply by (0178), a meeting once it is over (0179):
       // no Show until for them.
-      const ownEnd = d.kind === 'poll' || d.kind === 'vacancy' || d.kind === 'meeting' || ASKS(d.kind)
+      const ownEnd = d.kind === 'vacancy' || d.kind === 'meeting' || SHUTS(d.kind)
       const { error: pe0 } = await supabase.rpc('digest_set_pdf', { p_id: id, p_url: d.pdf_url ?? '', p_name: d.pdf_name ?? '' })
       if (pe0) throw new Error(friendlyError(pe0))
       const { error: ue } = await supabase.rpc('digest_set_until', { p_id: id, p_until: ownEnd || d.until === 'forever' ? null : d.until || null })
@@ -319,6 +326,10 @@ export default function DigestAdmin() {
         const { error: oe } = await supabase.rpc('digest_set_quiz_options', { p_id: id, p_shuffle: d.shuffle, p_seconds: timerSeconds(d.timer) })
         if (oe) throw new Error(friendlyError(oe))
       }
+      if (d.kind === 'upload') {
+        const { error: ce } = await supabase.rpc('digest_set_upload', { p_id: id, p_closes_at: d.closes ? new Date(d.closes).toISOString() : null })
+        if (ce) throw new Error(friendlyError(ce))
+      }
       if (d.kind === 'poll') {
         const { error: pe } = await supabase.rpc('digest_set_poll', {
           p_id: id, p_options: d.options, p_closes_at: d.closes ? new Date(d.closes).toISOString() : null, p_multi: d.multi,
@@ -369,13 +380,14 @@ export default function DigestAdmin() {
                   const poll = r.kind === 'poll'
                     ? ((await supabase.rpc('digest_poll', { p_id: r.id })).data as Array<{ label: string; multi: boolean; closes_at: string | null }> | null) ?? []
                     : []
+                  const upClose = r.kind === 'upload' ? ((await supabase.rpc('digest_upload_mine', { p_id: r.id })).data as Array<{ closes_at: string | null }> | null)?.[0]?.closes_at ?? null : null
                   const tested = r.published_at ? [] : ((await supabase.rpc('digest_testers', { p_id: r.id })).data as string[] | null) ?? []
                   setTesters(tested); setTesting(tested.length > 0)
                   const aud = (await supabase.rpc('digest_audience', { p_id: r.id })).data as { functions: string[]; managers: string[]; ecodes: string[]; direct?: string[]; exclude?: string[]; everyone?: boolean } | null
                   setDraftSaved(false)
                   setD({ id: r.id, kind: r.kind, title: r.title, body: r.body, image_url: r.image_url, pdf_url: r.pdf_url, pdf_name: r.pdf_name, color: r.color,
                     date: r.meet_at ? local(r.meet_at) : '', minutes: r.meet_minutes ?? 60, link: r.meet_link ?? '', place: r.meet_place ?? '', hasLink: !!r.meet_link, hadLink: !!r.meet_link, wasPublished: !!r.published_at, joinEarly: r.join_early ?? 15, video: r.video_id ? (r.video_id.startsWith('/') ? `https://app.cyrix.in${r.video_id}` : `https://youtu.be/${r.video_id}`) : '',
-                    options: poll.length ? poll.map(o => o.label) : ['', ''], multi: !!poll[0]?.multi, closes: poll[0]?.closes_at ? local(poll[0].closes_at) : form[0]?.closes_at ? local(form[0].closes_at) : '',
+                    options: poll.length ? poll.map(o => o.label) : ['', ''], multi: !!poll[0]?.multi, closes: poll[0]?.closes_at ? local(poll[0].closes_at) : form[0]?.closes_at ? local(form[0].closes_at) : upClose ? local(upClose) : '',
                     questions: form.length ? form.filter(q => !('parent_id' in q && q.parent_id)).map(q => ({ id: q.id, label: q.label, qtype: q.qtype, options: q.options ?? [], required: q.required, right: q.right, points: q.points, accepted: q.accepted,
                       subs: form.filter(x => 'parent_id' in x && x.parent_id === q.id).map(x => subFrom({ id: x.id, label: x.label, required: x.required, required_if: ('required_if' in x ? x.required_if : null) ?? null })) })) : [r.kind === 'quiz' ? blankQuizQuestion() : blankQuestion()],
                     anonymous, answered, again, shuffle: !!qset?.shuffle, timer: timerTyped(qset?.seconds ?? null),
@@ -445,12 +457,13 @@ export default function DigestAdmin() {
     if (d.questions.some(q => q.qtype === 'short' ? !(q.accepted ?? []).some(a => a.trim()) : !(q.right ?? []).some(k => q.options[k]?.trim()))) missing.push('the correct answer for each question')
     if (!d.closes) missing.push('Closes')
   }
+  if (d.kind === 'upload' && !d.closes) missing.push('Closes')
   if (d.kind === 'meeting') {
     if (!d.date) missing.push('Date and time')
     if (!(d.minutes >= 5 && d.minutes <= 600)) missing.push('Duration')
     if (d.hasLink && !/^https:\/\//.test(d.link.trim())) missing.push('Meeting link')
   }
-  if (d.kind !== 'poll' && d.kind !== 'vacancy' && d.kind !== 'meeting' && !ASKS(d.kind) && !d.until) missing.push('Show until')
+  if (d.kind !== 'vacancy' && d.kind !== 'meeting' && !SHUTS(d.kind) && !d.until) missing.push('Show until')
   if (d.to === 'chosen' && !d.direct.length && !d.fns.length && !d.mgrs.length && !d.ecodes.length) missing.push('Send to')
   const ready = missing.length === 0
 
@@ -481,7 +494,7 @@ export default function DigestAdmin() {
 
       <div className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center gap-2">
-          {KINDS.map(([k, word, Icon]) => (
+          {KINDS.filter(([k]) => k !== 'upload' || isTestLogin(employee?.ecode) || d.kind === 'upload').map(([k, word, Icon]) => (
             <button key={k} type="button" onClick={() => set({
               kind: k,
               color: d.color === KIND_COLOR[d.kind] ? KIND_COLOR[k] : d.color,
@@ -673,7 +686,7 @@ export default function DigestAdmin() {
           <div className="rounded-xl border border-ink-200 bg-ink-50/60 p-4">
             <span className="label">Settings</span>
             <div className="mt-1 grid gap-4 sm:auto-cols-max sm:grid-flow-col">
-              {(d.kind === 'poll' || ASKS(d.kind)) ? (
+              {SHUTS(d.kind) ? (
                 <div>
                   <label className="label" htmlFor="dg-closes">Closes <span className="text-cyrixRed-600" aria-hidden>*</span></label>
                   <input id="dg-closes" type="datetime-local" className="input" value={d.closes} onChange={e => set({ closes: e.target.value })} />
@@ -1074,6 +1087,7 @@ export function Details({ row, readOnly }: { row: Row; readOnly?: boolean }) {
   return (
     <div className="space-y-4 bg-ink-50/60 px-4 py-4">
       <DigestAccess postId={row.id} owner={row.posted_as as 'hr' | 'it' | 'mkt' | 'mgmt' | 'sw'} author={row.author} mine={row.mine} />
+      {row.kind === 'upload' && <UploadFiles postId={row.id} title={row.title} published={!!row.published_at} />}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {tiles.map(([k, label, v]) => (
           <button key={k} type="button" onClick={() => setLens(k)}
