@@ -123,7 +123,11 @@ export default function UploadFiles({ postId, title, published }: { postId: stri
         {canMail && (
           <button type="button" className="btn-secondary justify-center" disabled={busy !== null || !published || sent.length === total || !!mail?.today}
             title={mail?.today ? 'Mailed today. Mail again tomorrow.' : undefined} onClick={() => void sendMail()}>
-            {busy === 'mail' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} {mailWord} · {total - sent.length}
+            {busy === 'mail' || mail?.waiting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}{' '}
+            {/* While it goes out, and once it is done today: x / y on the button (the user, 14 Dec: "mail send status ie 20/1212"). */}
+            {mail?.today
+              ? `${mail.waiting ? 'Mailing' : mail.last_seq ? `Reminder ${mail.last_seq} mailed` : 'Mailed'} ${mail.sent.toLocaleString('en-IN')} / ${(mail.sent + mail.waiting + mail.failed).toLocaleString('en-IN')}`
+              : `${mailWord} · ${total - sent.length}`}
           </button>
         )}
         <button type="button" className="btn-primary justify-center" disabled={busy !== null || !sent.length} onClick={() => void zip()}>
