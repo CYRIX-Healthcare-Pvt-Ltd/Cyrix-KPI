@@ -929,11 +929,11 @@ export const CHAT: Record<string, Phrase> = {
     ta: 'இப்போது உங்களிடம் எதுவும் காத்திருக்கவில்லை.',
   },
   'team.waiting': {
-    en: 'Waiting on you: {parts}.',
-    ml: 'നിങ്ങളുടെ അടുത്ത് കാത്തിരിക്കുന്നത്: {parts}.',
-    hi: 'आपके पास लंबित: {parts}।',
-    te: 'మీ వద్ద పెండింగ్: {parts}.',
-    ta: 'உங்களிடம் காத்திருப்பவை: {parts}.',
+    en: 'Waiting on you: {parts}. It is all in Approvals.',
+    ml: 'നിങ്ങളുടെ അടുത്ത് കാത്തിരിക്കുന്നത്: {parts}. എല്ലാം Approvals-ൽ ഉണ്ട്.',
+    hi: 'आपके पास लंबित: {parts}। सब Approvals में है।',
+    te: 'మీ వద్ద పెండింగ్: {parts}. అన్నీ Approvals లో ఉన్నాయి.',
+    ta: 'உங்களிடம் காத்திருப்பவை: {parts}. அனைத்தும் Approvals-இல் உள்ளன.',
   },
   'team.approvals': {
     en: '{n} KPI(s) to approve',

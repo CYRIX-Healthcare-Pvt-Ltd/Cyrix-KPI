@@ -12,6 +12,7 @@ import { monthLabel } from '@/lib/fy'
 import { useAuth } from '@/contexts/AuthContext'
 import { PageLoader, Alert, Spinner, EmptyState, StatTile, ScorePill } from '@/components/ui'
 import type { ScoreQueryPoint, KpiSubmissionItem } from '@/types/db'
+import BackToApprovals from '@/components/BackToApprovals'
 
 /**
  * Queries a team member has raised about how a month was scored.
@@ -63,6 +64,7 @@ export default function ScoreQueries({ readOnly = false }: { readOnly?: boolean 
 
   return (
     <div className="space-y-5">
+      <BackToApprovals />
       <div>
         <h1 className="flex items-center gap-2 text-xl font-semibold text-ink-900">
           <MessageSquare className="h-5 w-5 text-cyrixRed-600" />

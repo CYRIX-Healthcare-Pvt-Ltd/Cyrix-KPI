@@ -10,23 +10,63 @@ import { supabase } from '@/lib/supabase'
 import { exportReporteesZip } from '@/lib/exportReportees'
 import {
   useTeamMonth, useTeamSubmissions, useRemovalAction, useRemoveAvatar, useRemovalRequests,
-  useSettleDueMonths, useOpenQueryMonths, useTeamSubtree, currentFy,
+  useSettleDueMonths, useOpenQueryMonths, useTeamSubtree, useManagerInbox, currentFy,
 } from '@/lib/queries'
+import type { ManagerInbox } from '@/lib/queries'
 import { monthLabel, currentReportingMonth } from '@/lib/fy'
-import { waitingForScore, waitingCaption } from '@/lib/waiting'
 import { exportKpiScores } from '@/lib/export'
 import {
-  PageLoader, ScorePill, StatusBadge, StatTile, EmptyState, Alert, Spinner,
+  PageLoader, ScorePill, StatusBadge, EmptyState, Alert, Spinner,
 } from '@/components/ui'
-import { ScoreHeader, ActionRequired } from '@/components/analysis'
+import { ScoreHeader, ActionBar } from '@/components/analysis'
 import { teamAverages, bandFor } from '@/lib/bands'
 import { useIsDark } from '@/lib/isDark'
-import { rankScore, ratingLabel } from '@/lib/rating'
-import { JOB_ROLE_TOTAL, REMAINDER_TOTAL } from '@/lib/sections'
 import Avatar from '@/components/Avatar'
 import TeamDrill, { ViewTeamButton } from '@/components/TeamDrill'
 import { useAmbientScore } from '@/contexts/ScoreThemeContext'
 import type { KpiSubmission, KpiAssignment, Employee } from '@/types/db'
+
+/** "6 months to score · Apr – Sep", or "Nov-26 to score" for one. */
+function waitingLine(subs: KpiSubmission[]): string {
+  const ms = subs.map(s => s.period_month).sort()
+  if (ms.length === 1) return `${monthLabel(ms[0])} to score`
+  const first = ms[0]
+  const last = ms[ms.length - 1]
+  const range = first.slice(0, 4) === last.slice(0, 4)
+    ? `${monthLabel(first).slice(0, 3)} – ${monthLabel(last).slice(0, 3)}`
+    : `${monthLabel(first)} – ${monthLabel(last)}`
+  return `${ms.length} months to score · ${range}`
+}
+
+/** A phone's row of three tools: icon over a short word, so all three fit one row. */
+const PHONE_TOOL = 'max-sm:flex-col max-sm:!gap-1 max-sm:!px-1 max-sm:!py-2 max-sm:!text-xs'
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** "15 scores waiting · 1 KPI to approve" — only what there is. Scores, not months: "15 months" across four people
+ *  read like more than a year (the user, 14 Dec: "15 months correct term?"). One person's row keeps months. */
+function waitingTitle(c: ManagerInbox['counts']): string {
+  return [
+    c.score && plural(c.score, 'score') + ' waiting',
+    c.kpi && plural(c.kpi, 'KPI') + ' to approve',
+    c.request && plural(c.request, 'request'),
+    c.question && plural(c.question, 'question'),
+  ].filter(Boolean).join(' · ')
+}
+
+/** Whose, longest waiting first, each with how many: "Mahesh 7 · Anil 6 · 2 more". */
+function whoWaits(inbox: ManagerInbox): string {
+  const byPerson = new Map<string, { name: string; n: number }>()
+  for (const r of inbox.rows) {
+    const e = byPerson.get(r.person.id) ?? { name: r.person.full_name, n: 0 }
+    e.n += r.items.length
+    byPerson.set(r.person.id, e)
+  }
+  const all = [...byPerson.values()]
+  const shown = all.slice(0, 5).map(e => `${e.name} ${e.n}`)
+  if (all.length > 5) shown.push(`${all.length - 5} more`)
+  return shown.join(' · ')
+}
 
 const SCORED = new Set(['scored', 'finalized'])
 
@@ -53,10 +93,10 @@ function statusKeyOf(status: string | null): Exclude<StatusKey, 'all'> {
  * are obviously the same idea. Every ramp flips with the theme.
  */
 const STATUS_FILTERS: { key: StatusKey; label: string; activeCls: string }[] = [
-  { key: 'all',         label: 'Everyone',        activeCls: 'bg-ink-800 text-onInk' },
+  { key: 'all',         label: 'All',             activeCls: 'bg-ink-800 text-onInk' },
   { key: 'not_started', label: 'Not started',     activeCls: 'bg-ink-300 text-ink-900' },
   { key: 'draft',       label: 'Draft',           activeCls: 'bg-violet-200 text-violet-900' },
-  { key: 'submitted',   label: 'Awaiting my score', activeCls: 'bg-amber-200 text-amber-900' },
+  { key: 'submitted',   label: 'To score',        activeCls: 'bg-amber-200 text-amber-900' },
   { key: 'scored',      label: 'Scored',          activeCls: 'bg-emerald-200 text-emerald-900' },
 ]
 
@@ -109,12 +149,12 @@ export default function Team() {
   */
   const arrived = (useLocation().state as { notice?: string } | null)?.notice
   const [notice, setNotice] = useState<string | null>(arrived ?? null)
-  /** Whether the list of people waiting for a score is open. */
-  const [queueOpen, setQueueOpen] = useState(false)
   /** Whose waiting months the Score button is asking about, when several. */
   const [monthPickFor, setMonthPickFor] = useState<Employee | null>(null)
 
   const { data, isLoading } = useTeamMonth(employee?.id, month, fy)
+  // What is waiting for this manager — the same query as the Approvals tab's count.
+  const { data: inbox } = useManagerInbox(employee?.id, fy)
   // Months close on the company closing date rather than by somebody
   // pressing a button, and nothing schedules that — so reading this
   // screen is what settles anything now due.
@@ -147,57 +187,6 @@ export default function Team() {
   }, [allSubs])
 
   /**
-   * The team's average band, exactly as the manager ranking computes it.
-   *
-   * Each person's own job and core attainment across the year, each onto
-   * the 1–5 slab, combined 0.6/0.4, then averaged over the people who
-   * have a band at all. Mirrors the `team_band` CTE in migration 0096 —
-   * the band of the team's average score is a different number and
-   * showing that instead would disagree with the rank on their profile.
-   */
-  const teamBand = useMemo(() => {
-    const weights = new Map((data?.assignments ?? []).map(a => [a.employee_id, a]))
-    const byEmp = new Map<string, KpiSubmission[]>()
-    for (const s of allSubs ?? []) {
-      if (!SCORED.has(s.status)) continue
-      const list = byEmp.get(s.employee_id) ?? []
-      list.push(s)
-      byEmp.set(s.employee_id, list)
-    }
-    const values: number[] = []
-    for (const [empId, months] of byEmp) {
-      const a = weights.get(empId)
-      const jobW = Number(a?.job_role_weight ?? JOB_ROLE_TOTAL)
-      const coreW = Number(a?.core_values_weight ?? REMAINDER_TOTAL)
-      const mean = (xs: Array<number | null>) => {
-        const real = xs.filter((x): x is number => x !== null && Number.isFinite(x))
-        return real.length ? real.reduce((p, q) => p + q, 0) / real.length : null
-      }
-      const jobPct = jobW > 0
-        ? mean(months.map(m => m.final_job_role_score === null
-            ? null : (Number(m.final_job_role_score) / jobW) * 100))
-        : null
-      // ESMS rides with core values, because it is carved out of the same
-      // 20: five ESMS and fifteen core for anybody who carries it, twenty
-      // core for everybody else. Measuring an ESMS carrier on fifteen
-      // would rank the one group with an extra obligation as though they
-      // did not have it. Mirrors migration 0099.
-      const esmsW = Number(a?.esms_weight ?? 0)
-      const blockW = coreW + esmsW
-      const corePct = blockW > 0
-        ? mean(months.map(m => m.final_core_score === null
-            ? null
-            : ((Number(m.final_core_score) + Number(m.final_esms_score ?? 0)) / blockW) * 100))
-        : null
-      const { combined } = rankScore({ jobPct, corePct })
-      if (combined !== null) values.push(combined)
-    }
-    return values.length
-      ? Math.round((values.reduce((p, q) => p + q, 0) / values.length) * 10) / 10
-      : null
-  }, [allSubs, data])
-
-  /**
    * Everyone waiting on this manager, in every month of the year.
    *
    * The banner used to read one month only, which meant a submission sat
@@ -218,21 +207,6 @@ export default function Team() {
   }, [allSubs, data])
 
   /**
-   * "Three submissions" or "Submissions across two months".
-   *
-   * Named rather than counted when they are all one month, because a
-   * manager who knows they are all August knows whether that is the
-   * backlog they were expecting.
-   */
-  const pendingMonths = useMemo(() => {
-    const months = [...new Set(pending.map(p => p.sub.period_month))]
-    if (months.length === 0) return ''
-    return months.length === 1
-      ? `${monthLabel(months[0])} assessments`
-      : `Assessments across ${months.length} months`
-  }, [pending])
-
-  /**
    * Each person's months waiting on this manager, oldest first.
    *
    * Shown on their own row, so somebody with three months outstanding
@@ -247,24 +221,6 @@ export default function Team() {
     }
     return byId
   }, [pending])
-
-  /** The same, one entry a person, for the list "Start Scoring" opens. */
-  const queue = useMemo(() => {
-    const byPerson = new Map<string, { person: Employee; subs: KpiSubmission[] }>()
-    for (const { sub, person } of pending) {
-      const entry = byPerson.get(person.id) ?? { person, subs: [] }
-      entry.subs.push(sub)
-      byPerson.set(person.id, entry)
-    }
-    // pending is oldest month first, so insertion order already is.
-    return [...byPerson.values()]
-  }, [pending])
-
-  /** The tile's count: people, in any month. See lib/waiting.ts. */
-  const waitingOnMe = useMemo(
-    () => waitingForScore(allSubs ?? [], new Set(ids)),
-    [allSubs, ids],
-  )
 
   /** How many people are below this manager, beyond their own reports. */
   const wholeLine = subtree?.length ?? 0
@@ -397,37 +353,63 @@ export default function Team() {
   }
 
   /**
-   * Is this month one that person's KPI covers?
-   *
-   * A June joiner was counted as "not submitted" for April and May, which
-   * is a chase list with two names on it that nobody can act on. Read off
-   * their own assignment, so it answers per person and per month.
-   */
-  const inScope = (memberId: string) => {
-    const from = assignById.get(memberId)?.starts_from
-    return !from || month >= from
-  }
-
-  /**
    * Does this person belong under a filter?
    *
-   * "Awaiting my score" is anyone with a month waiting, whichever month,
-   * so it finds the same people as the tile and the amber rows. Read off
-   * the month the rows show, it came up empty — and hid its own button —
-   * while a July month sat waiting on the first row. The rest are that
-   * month's own status.
+   * "To score" is anyone with a month waiting, whichever month, so it
+   * finds the same people as the amber rows. Read off the month the rows
+   * show, it came up empty — and hid its own button — while a July month
+   * sat waiting on the first row. The rest are that month's own status.
+   * A person can sit under two chips and that is fine (the user, 14 Dec:
+   * "count no issue").
    */
   const inFilter = (memberId: string, key: StatusKey) =>
     key === 'all' ? true
       : key === 'submitted' ? pendingById.has(memberId)
       : statusKeyOf(subsById.get(memberId)?.status ?? null) === key
 
-  const covered = team.filter(t => inScope(t.id))
-  const notStarted = covered.filter(t => {
-    const s = subsById.get(t.id)
-    return !s || s.status === 'draft'
-  }).length
-  const done = covered.filter(t => SCORED.has(subsById.get(t.id)?.status ?? '')).length
+  /** Team analysis, KPI templates and Excel: beside the chips on a computer, after the list on a phone (the user,
+   *  14 Dec: "move this to after bottom of list", "in phone only"). There the Excel menu opens upwards. */
+  const tools = (menuUp: boolean) => (
+    <>
+      <Link to="/team/analysis" className={clsx('btn-analysis', PHONE_TOOL)}>
+        <BarChart3 className="h-4 w-4" />
+        <span className="sm:hidden">Analysis</span><span className="hidden sm:inline">Team analysis</span>
+      </Link>
+      {/* Quiet, beside two filled buttons, because it is the one thing
+          here nobody does weekly: templates are written once and used
+          every time somebody joins. A third saturated colour would make
+          this row a rainbow and say all three matter equally. */}
+      <Link to="/team/templates" className={clsx('btn-secondary whitespace-nowrap', PHONE_TOOL)}>
+        <FileSpreadsheet className="h-4 w-4" />
+        <span className="sm:hidden">Templates</span><span className="hidden sm:inline">KPI templates</span>
+      </Link>
+      <div className="relative">
+        <button
+          onClick={() => setExportMenu(v => !v)}
+          className={clsx('btn-excel w-full', PHONE_TOOL)}
+          disabled={busy}
+          aria-expanded={exportMenu}
+        >
+          {busy ? <Spinner className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+          <span className="sm:hidden">Excel</span><span className="hidden sm:inline">Export to Excel</span>
+        </button>
+        {exportMenu && (
+          <div className={clsx('absolute right-0 z-20 w-64 overflow-hidden rounded-xl border border-ink-200 bg-surface shadow-lg', menuUp ? 'bottom-full mb-1' : 'mt-1')} role="menu">
+            {([['summary', 'Summary report'], ['zip', "Team members' KPIs (zip)"]] as const).map(([k, label]) => (
+              <button key={k} type="button" role="menuitem" className="block w-full px-4 py-2.5 text-left text-sm text-ink-800 hover:bg-ink-100"
+                onClick={() => {
+                  setExportMenu(false); setExportKind(k)
+                  if (wholeLine > team.length) setAskScope(true)
+                  else void download('direct', k)
+                }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
 
   return (
     <div className="space-y-5">
@@ -437,180 +419,61 @@ export default function Team() {
         subtitle={`${team.length} member${team.length === 1 ? '' : 's'}`}
         score={teamAvg}
         scoreLabel="Team average"
+        compact
       />
 
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
 
       {/*
-        Directly under the hero, which is where the dashboard puts the
-        same panel for somebody's own overdue month. A manager reads this
-        screen the way everybody reads that one — top first — and the
-        thing that is blocking another person belongs above the charts
-        rather than after them.
-
-        The month is always named. This counts the whole year while the
-        list below shows one month, so a banner about August over a
-        September list has to say August or it reads as a bug.
-
-        One waiting goes straight to it. More than one opens a list,
-        because the order is the manager's call — the longest waiting, the
-        quickest to do, the one who has asked twice — and a button that
-        started with whoever sorted first made that call for them.
+        Directly under the team card: what is waiting for this manager, whose, and one press to Approvals
+        (Joy sir, 14 Dec). It used to open a list of people here, then a list of months — three presses
+        before a score. One slim row now, the whole row the press.
       */}
-      {pending.length > 0 && (
-        <ActionRequired
-          eyebrow="Scoring Due"
-          title={`${pending.length} assessment${pending.length === 1 ? '' : 's'} waiting for you`}
-          body={
-            pending.length === 1
-              ? `${pending[0].person.full_name} submitted ${monthLabel(pending[0].sub.period_month)}` +
-                ' and it cannot be finalised until you score it.'
-              : `${pendingMonths} from ${queue.length} ${queue.length === 1 ? 'person' : 'people'} ` +
-                'cannot be finalised until you score them. Choose whom to start with.'
-          }
-          {...(pending.length === 1
-            ? { to: `/score/${pending[0].sub.id}` }
-            : { onClick: () => setQueueOpen(v => !v), expanded: queueOpen })}
-          cta={pending.length > 1 && queueOpen ? 'Close list' : 'Start Scoring'}
+      {inbox && inbox.total > 0 && (
+        <ActionBar
+          title={waitingTitle(inbox.counts)}
+          body={whoWaits(inbox)}
+          to="/approvals"
+          cta="Open approvals"
         />
       )}
 
-      {pending.length > 1 && queueOpen && (
-        <ScoringQueue groups={queue} onClose={() => setQueueOpen(false)} />
-      )}
-
       {/*
-        The row a manager reaches for when they are done reading and want
-        to do something. It shared a card with the month picker; with the
-        picker gone a card around three buttons is a box with nothing to
-        hold together, so they stand on their own, at the right edge where
-        a screen's actions are looked for.
-
-        Two columns on a phone so they are equal width and neither strands
-        the other on its own line.
+        Short (Joy sir, 14 Dec, called the top of this page useless; the user: "can we short it?"). The four
+        tiles are gone — the band is on the team card, what waits on the bar above, and the rest are the
+        counts on these chips — and the three tools share the chips' row on a computer. On a phone they are one
+        row of three, short words, after the list. The chips narrow the list; each carries its count, so an
+        empty one can be seen to be empty without being opened.
       */}
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Link to="/team/analysis" className="btn-analysis">
-          <BarChart3 className="h-4 w-4" /> Team analysis
-        </Link>
-        {/* Quiet, beside two filled buttons, because it is the one thing
-            here nobody does weekly: templates are written once and used
-            every time somebody joins. A third saturated colour would make
-            this row a rainbow and say all three matter equally. */}
-        <Link to="/team/templates" className="btn-secondary whitespace-nowrap">
-          <FileSpreadsheet className="h-4 w-4" /> KPI templates
-        </Link>
-        {/* Only asks when the two answers differ. A manager whose reports
-            manage nobody would be answering a question with one possible
-            answer. */}
-        {/* On a phone, Waiting for my score takes the other half of the Export row, always there (the user, 12 Nov). */}
-        <div className={clsx('flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:hidden',
-          allSubs && waitingOnMe.people > 0 ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-ink-200 text-ink-600')}>
-          <span className="text-xs font-medium leading-tight">Waiting for my score</span>
-          <span className="text-lg font-semibold tabular-nums">{allSubs ? waitingOnMe.people : '—'}</span>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* One row on a phone, edge to edge: each chip grows, so the first starts at the left edge and the last ends
+            at the right (the user, 14 Dec: "stretch, ends should start from end"). A fifth chip that will not fit
+            slides sideways rather than starting a second row. */}
+        <div className="nav-scroll flex items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5 sm:overflow-visible">
+          {STATUS_FILTERS.map(f => {
+            const n = team.filter(m => inFilter(m.id, f.key)).length
+            if (f.key !== 'all' && n === 0) return null
+            const count = f.key === 'all' ? team.length : n
+            return (
+              <button
+                key={f.key}
+                onClick={() => setStatusFilter(f.key)}
+                aria-pressed={statusFilter === f.key}
+                className={clsx(
+                  'badge shrink-0 cursor-pointer whitespace-nowrap transition-colors max-sm:grow max-sm:justify-center max-sm:px-2',
+                  statusFilter === f.key
+                    ? f.activeCls
+                    : 'bg-ink-100 text-ink-600 hover:bg-ink-200',
+                )}
+              >
+                {f.label}
+                <span className="ml-1 tabular-nums opacity-70 sm:ml-1.5">{count}</span>
+              </button>
+            )
+          })}
         </div>
-        <div className="relative">
-          <button
-            onClick={() => setExportMenu(v => !v)}
-            className="btn-excel w-full"
-            disabled={busy}
-            aria-expanded={exportMenu}
-          >
-            {busy ? <Spinner className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-            Export to Excel
-          </button>
-          {exportMenu && (
-            <div className="absolute right-0 z-20 mt-1 w-64 overflow-hidden rounded-xl border border-ink-200 bg-surface shadow-lg" role="menu">
-              {([['summary', 'Summary report'], ['zip', "Team members' KPIs (zip)"]] as const).map(([k, label]) => (
-                <button key={k} type="button" role="menuitem" className="block w-full px-4 py-2.5 text-left text-sm text-ink-800 hover:bg-ink-100"
-                  onClick={() => {
-                    setExportMenu(false); setExportKind(k)
-                    if (wholeLine > team.length) setAskScope(true)
-                    else void download('direct', k)
-                  }}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* On a phone no tiles: the band is on the team card, the counts are the chips below, the waiting count beside
-          Export (the user, 12 Nov). */}
-      <div className="hidden grid-cols-2 gap-3 grid-pairs sm:grid sm:grid-cols-4">
-        {/*
-          The team's average band — seven tenths of this manager's own
-          standing, so it is the single number they are most measured by
-          and the one they could not see.
-
-          Computed the way the ranking computes it: each person's own
-          0.6 job + 0.4 core band, then averaged across the people who
-          have one. That is deliberately not the band of the team's
-          average score, which is a different figure and would quietly
-          disagree with the position on their profile.
-        */}
-        <StatTile
-          label="Team average band"
-          value={teamBand === null ? '—' : teamBand.toFixed(1)}
-          sub={teamBand === null
-            ? 'nobody scored yet'
-            : `of 5 · ${ratingLabel(Math.round(teamBand) as 1 | 2 | 3 | 4 | 5)}`}
-        />
-        {/* People waiting in any month, not the month the rows show —
-            the one tile here that is not about that month, so its line
-            says which months it found. A dash until the year's
-            submissions are in: a 0 that turns into 1 a moment later is
-            the very thing this tile was wrong about. */}
-        <StatTile
-          label="Waiting for my score"
-          value={allSubs ? waitingOnMe.people : '—'}
-          sub={allSubs ? waitingCaption(waitingOnMe.months) : undefined}
-          tone={waitingOnMe.people > 0 ? 'brand' : 'default'}
-        />
-        <StatTile label="Not submitted yet" value={notStarted} sub={monthLabel(month)} />
-        {/* Out of the people this month applies to, not out of the whole
-            team — otherwise a fully scored month reads as 14 of 16
-            because two of them had not joined yet. */}
-        <StatTile
-          label="Scored"
-          value={done}
-          sub={covered.length === team.length
-            ? `of ${team.length} · ${monthLabel(month)}`
-            : `of ${covered.length} · ${team.length - covered.length} start later`}
-        />
-      </div>
-
-      {/*
-        The tiles above count; this narrows. They were the only way to ask
-        "who has not submitted", and a count of sixteen against a list of
-        sixteen names in no particular order is a number you then have to
-        go and find. Each option carries its own count, so an empty one
-        can be seen to be empty without being opened.
-      */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {STATUS_FILTERS.map(f => {
-          const n = team.filter(m => inFilter(m.id, f.key)).length
-          if (f.key !== 'all' && n === 0) return null
-          const count = f.key === 'all' ? team.length : n
-          return (
-            <button
-              key={f.key}
-              onClick={() => setStatusFilter(f.key)}
-              aria-pressed={statusFilter === f.key}
-              className={clsx(
-                'badge cursor-pointer transition-colors',
-                statusFilter === f.key
-                  ? f.activeCls
-                  : 'bg-ink-100 text-ink-600 hover:bg-ink-200',
-              )}
-            >
-              {f.label}
-              <span className="ml-1.5 tabular-nums opacity-70">{count}</span>
-            </button>
-          )
-        })}
+        <div className="hidden gap-2 sm:flex sm:shrink-0">{tools(false)}</div>
       </div>
 
       {peek && (
@@ -739,12 +602,14 @@ export default function Team() {
                   <span data-avatar className="shrink-0"><Avatar name={member.full_name} src={member.avatar} size="sm" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="truncate font-medium text-ink-900">
+                      {/* The whole name on a phone, over two lines if it must (the user, 14 Dec: "name is important").
+                          There the warning sign gives way: the amber row and its "to score" line say the same. */}
+                      <span className="min-w-0 font-medium text-ink-900 [overflow-wrap:anywhere] sm:truncate">
                         {member.full_name}
                       </span>
                       {waitingSubs.length > 0 && (
                         <AlertCircle
-                          className="h-4 w-4 shrink-0 text-amber-600"
+                          className="h-4 w-4 shrink-0 text-amber-600 max-sm:hidden"
                           aria-label="Waiting for your score"
                         />
                       )}
@@ -761,31 +626,15 @@ export default function Team() {
                         KPI {assign ? assign.status.replace('_', ' ') : 'not set up'}
                       </span>
                     )}
+                    {/* One line, not a chip a month: six months stood six chips tall on a phone (the user, 14 Dec).
+                        Score beside it lists them. */}
+                    {waitingSubs.length > 0 && (
+                      <span className="mt-1 block text-xs font-medium text-amber-800">
+                        {waitingLine(waitingSubs)}
+                      </span>
+                    )}
                   </span>
                 </button>
-
-                {/* Which months, by name, each one a way straight into it.
-                    Outside the button above, because a link inside a button
-                    is not a link, and indented to the name so the months
-                    read as part of this person rather than a line of their
-                    own. */}
-                {waitingSubs.length > 0 && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-12">
-                    <span className="text-[11px] font-medium text-amber-800">
-                      Waiting for your score
-                    </span>
-                    {waitingSubs.map(s => (
-                      <Link
-                        key={s.id}
-                        to={`/score/${s.id}`}
-                        className="badge bg-amber-200 text-amber-900 transition-colors hover:bg-amber-300"
-                        aria-label={`Score ${member.full_name} for ${monthLabel(s.period_month)}`}
-                      >
-                        {monthLabel(s.period_month)}
-                      </Link>
-                    ))}
-                  </div>
-                )}
               </div>
 
               {/*
@@ -878,7 +727,7 @@ export default function Team() {
                       aria-haspopup="dialog"
                       aria-label={`Score ${member.full_name}: ${waitingSubs.length} months waiting`}
                     >
-                      Score <span className="tabular-nums opacity-70">{waitingSubs.length}</span>
+                      Score <span className="hidden tabular-nums opacity-70 sm:inline">{waitingSubs.length}</span>
                     </button>
                   ) : (
                     <Link
@@ -910,6 +759,9 @@ export default function Team() {
           )
         })}
       </div>
+
+      {/* The tools after the list on a phone, so the list starts right under the chips (the user, 14 Dec). */}
+      <div className="grid grid-cols-3 gap-2 sm:hidden">{tools(true)}</div>
 
       {/* No key for the colours — the ramp is the same one the scores
           wear all over the app and reads on its own. What does need
@@ -1001,67 +853,6 @@ export default function Team() {
  * their months a way straight into it, and how long each has waited so
  * the choice can be an informed one.
  */
-function ScoringQueue({
-  groups, onClose,
-}: {
-  groups: Array<{ person: Employee; subs: KpiSubmission[] }>
-  onClose: () => void
-}) {
-  return (
-    <div className="card overflow-hidden">
-      <div className="flex items-start justify-between gap-3 border-b border-ink-200 bg-ink-50 px-4 py-3">
-        <div>
-          <h3 className="text-sm font-semibold text-ink-800">Choose whom to score first</h3>
-          <p className="mt-0.5 text-xs text-ink-500">
-            Oldest month at the top. Pick a month to open it.
-          </p>
-        </div>
-        <button onClick={onClose} className="btn-icon" aria-label="Close the list">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="divide-y divide-ink-100">
-        {groups.map(({ person, subs }) => (
-          <div
-            key={person.id}
-            className="flex flex-col gap-2.5 p-4 sm:flex-row sm:items-center sm:gap-4"
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <Avatar name={person.full_name} src={person.avatar} size="sm" />
-              <div className="min-w-0">
-                <p className="truncate font-medium text-ink-900">{person.full_name}</p>
-                <p className="truncate text-xs text-ink-500">
-                  {person.ecode}
-                  {person.designation && ` · ${person.designation}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pl-12 sm:justify-end sm:pl-0">
-              {subs.map(s => (
-                <Link
-                  key={s.id}
-                  to={`/score/${s.id}`}
-                  className="btn-press inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
-                  aria-label={`Score ${person.full_name} for ${monthLabel(s.period_month)}`}
-                >
-                  {monthLabel(s.period_month)}
-                  {s.self_submitted_at && (
-                    <span className="font-normal text-amber-800">
-                      {waited(s.self_submitted_at)}
-                    </span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /**
  * Which of somebody's waiting months to score, asked from their Score button.
  *

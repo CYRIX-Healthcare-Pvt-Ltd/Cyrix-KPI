@@ -42,7 +42,17 @@ const SCORED_SECTIONS: Array<{ key: Section; label: string }> = [
   { key: 'esms', label: 'ESMS' },
 ]
 
+/*
+  A fresh page for each month. Approvals opens a person's months one after another on this same route
+  (Joy sir, 14 Dec), and without the key a reason typed, or a Submit half-confirmed, on one month would
+  still be there on the next.
+*/
 export default function ScoreSubmission() {
+  const { submissionId = '' } = useParams()
+  return <ScoreSubmissionPage key={submissionId} />
+}
+
+function ScoreSubmissionPage() {
   const { submissionId = '' } = useParams()
   const navigate = useNavigate()
   const { data, isLoading, refetch } = useSubmissionById(submissionId)
@@ -77,11 +87,16 @@ export default function ScoreSubmission() {
     buttons, a pasted URL — still goes to the team list.
   */
   const nav = useLocation().state as
-    { fromQuery?: string; from?: string; employeeId?: string } | null
+    { fromQuery?: string; from?: string; employeeId?: string; queue?: string[]; notice?: string } | null
+  // From Approvals: this person's other months waiting, oldest first. Each submit opens the next.
+  const fromApprovals = nav?.from === 'approvals'
+  const queue = fromApprovals ? nav?.queue ?? [] : []
   const fromQuery = nav?.fromQuery
   const back =
     fromQuery
       ? { to: '/queries', label: 'Back to queries' }
+      : fromApprovals
+        ? { to: '/approvals', label: 'Back to approvals' }
       : nav?.from === 'member' && nav.employeeId
         ? { to: `/team/${nav.employeeId}`, label: 'Back to the record' }
         : { to: '/team', label: 'Back to my team' }
@@ -133,7 +148,7 @@ export default function ScoreSubmission() {
   const [showDelete, setShowDelete] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(nav?.notice ?? null)
   // Both forms open under the buttons at the foot of the page, which is
   // below the screen: brought into view as they open, cursor in the box.
   const returnRef = useReveal<HTMLDivElement>(showReturn)
@@ -439,6 +454,17 @@ export default function ScoreSubmission() {
         open.
       */
       const who = data?.employee.full_name.split(' ')[0] ?? 'They'
+      if (fromApprovals && queue.length > 0) {
+        navigate(`/score/${queue[0]}`, {
+          replace: true,
+          state: {
+            from: 'approvals',
+            queue: queue.slice(1),
+            notice: `${monthLabel(submission.period_month)} submitted. ${queue.length} more to score for ${who}.`,
+          },
+        })
+        return
+      }
       // The same place the top link offers, so submitting and backing
       // out land in the same page rather than two different ones.
       navigate(back.to, {
@@ -472,6 +498,15 @@ export default function ScoreSubmission() {
       await action.mutateAsync({
         action: 'return', submissionId: submission.id, reason: returnReason,
       })
+      if (fromApprovals) {
+        const sent = `${monthLabel(submission.period_month)} sent back.`
+        if (queue.length > 0) {
+          navigate(`/score/${queue[0]}`, { replace: true, state: { from: 'approvals', queue: queue.slice(1), notice: sent } })
+        } else {
+          navigate('/approvals', { replace: true, state: { notice: sent } })
+        }
+        return
+      }
       navigate('/team')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not return.')
@@ -1313,7 +1348,7 @@ export default function ScoreSubmission() {
               <span className="badge bg-amber-100 text-amber-800">
                 <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                 Deletion {openDeletion.status === 'pending_manager'
-                  ? 'awaiting your decision on the Records screen'
+                  ? 'awaiting your decision in Approvals'
                   : 'with HR'}
               </span>
             ) : (

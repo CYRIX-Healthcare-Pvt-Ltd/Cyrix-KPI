@@ -61,7 +61,7 @@ const CATALOGUE: Record<NotificationKind, Entry> = {
     icon: ClipboardList, priority: 2, action: true,
     title: n => `${plural(n, 'month')} waiting for your score`,
     body: 'Your team have sent theirs in. The manager score is yours to enter.',
-    href: '/team',
+    href: '/approvals',
   },
   // Above the record requests: this one is somebody waiting on an answer
   // about their own appraisal, and the month cannot close until it comes.
@@ -69,13 +69,13 @@ const CATALOGUE: Record<NotificationKind, Entry> = {
     icon: MessageSquare, priority: 3, action: true,
     title: n => `${plural(n, 'query')} about your scoring`,
     body: 'A team member has asked about rows you scored. The month stays open until you reply.',
-    href: '/queries',
+    href: '/approvals/questions',
   },
   records_manager: {
     icon: Trash2, priority: 3, action: true,
     title: n => `${plural(n, 'record request')} for you`,
     body: 'A deletion or a KPI revision needs your decision before it reaches HR.',
-    href: '/deletions',
+    href: '/approvals/requests',
   },
   records_hr: {
     icon: Trash2, priority: 4, action: true,

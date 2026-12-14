@@ -476,6 +476,20 @@
     Violet rather than any of the score colours on purpose. Nothing about
     a navigation button should look like a band.
   */
+  /*
+   * Approvals: one colour a kind of work, so a row says what it is before it is read (the user, 14 Dec: "each
+   * type give unique button colors"). Fixed colours with white text, like .btn-excel and .btn-analysis, so they
+   * read the same in light and dark.
+   */
+  .btn-kind-score { @apply btn text-white; background-color: #b45309; }
+  .btn-kind-kpi { @apply btn text-white; background-color: #047857; }
+  .btn-kind-request { @apply btn text-white; background-color: #6d28d9; }
+  .btn-kind-question { @apply btn text-white; background-color: #1d4ed8; }
+  .btn-kind-score:hover:not(:disabled), .btn-kind-score:focus-visible:not(:disabled) { background-color: #92400e; }
+  .btn-kind-kpi:hover:not(:disabled), .btn-kind-kpi:focus-visible:not(:disabled) { background-color: #065f46; }
+  .btn-kind-request:hover:not(:disabled), .btn-kind-request:focus-visible:not(:disabled) { background-color: #5b21b6; }
+  .btn-kind-question:hover:not(:disabled), .btn-kind-question:focus-visible:not(:disabled) { background-color: #1e40af; }
+
   .btn-analysis {
     @apply btn whitespace-nowrap px-3 text-[13px] text-white
            ring-1 ring-inset ring-white/10 sm:px-4 sm:text-sm;

@@ -1045,6 +1045,140 @@ export function usePendingCounts(managerId: string | undefined, fy: string) {
 }
 
 // ---------------------------------------------------------------------
+// Approvals: everything waiting for a manager, in one place
+// ---------------------------------------------------------------------
+
+/** What a manager is being waited on for. */
+export type InboxKind = 'score' | 'kpi' | 'request' | 'question'
+
+export interface InboxItem {
+  id: string
+  /** The month it is about, when it is about one. */
+  month: string | null
+  /** When it started waiting for this manager. */
+  since: string
+  /** For a request: what is asked. */
+  what?: 'deletion' | 'reopen' | 'revision'
+}
+
+export interface InboxRow {
+  person: { id: string; full_name: string; ecode: string; designation: string | null }
+  kind: InboxKind
+  /** Oldest first. */
+  items: InboxItem[]
+}
+
+export interface ManagerInbox {
+  rows: InboxRow[]
+  /** Months to score, KPIs to approve, requests, questions. */
+  counts: Record<InboxKind, number>
+  total: number
+}
+
+/**
+ * One list of everything waiting for this manager, one row a person and
+ * kind (Joy sir, 14 Dec: tabs appeared and vanished as work arrived, and
+ * the months to score were only on My team). The Approvals tab is always
+ * there and carries the total; each row is one press to the thing to do.
+ *
+ * The same scope as the counts it replaces: direct reports, this year's
+ * months and KPIs, requests at the manager's stage, open questions.
+ */
+export function useManagerInbox(managerId: string | undefined, fy: string) {
+  return useQuery({
+    enabled: !!managerId,
+    queryKey: ['manager_inbox', managerId, fy],
+    refetchInterval: 60_000,
+    queryFn: async (): Promise<ManagerInbox> => {
+      const counts: Record<InboxKind, number> = { score: 0, kpi: 0, request: 0, question: 0 }
+      const team = await unwrap<InboxRow['person'][]>(
+        supabase.from('employees').select('id, full_name, ecode, designation')
+          .eq('reporting_manager_id', managerId!).eq('is_active', true),
+      )
+      if (team.length === 0) return { rows: [], counts, total: 0 }
+      const ids = team.map(t => t.id)
+
+      // A director's backlog can pass the 1,000-row page, so this one is paged.
+      const waitingMonths = async () => {
+        const all: Array<{ id: string; employee_id: string; period_month: string; self_submitted_at: string | null; updated_at: string }> = []
+        for (let from = 0; ; from += 1000) {
+          const page = await unwrap<typeof all>(
+            supabase.from('kpi_submissions')
+              .select('id, employee_id, period_month, self_submitted_at, updated_at')
+              .in('employee_id', ids).eq('financial_year', fy).eq('status', 'submitted')
+              .order('id').range(from, from + 999),
+          )
+          all.push(...page)
+          if (page.length < 1000) return all
+        }
+      }
+
+      const [subs, kpis, records, revisions, questions] = await Promise.all([
+        waitingMonths(),
+        unwrap<Array<{ id: string; employee_id: string; submitted_at: string | null; updated_at: string }>>(
+          supabase.from('kpi_assignments').select('id, employee_id, submitted_at, updated_at')
+            .in('employee_id', ids).eq('financial_year', fy).eq('status', 'pending_approval'),
+        ),
+        unwrap<Array<{ id: string; employee_id: string; period_month: string | null; kind: string | null; created_at: string }>>(
+          supabase.from('record_deletion_requests').select('id, employee_id, period_month, kind, created_at')
+            .in('employee_id', ids).eq('status', 'pending_manager'),
+        ),
+        unwrap<Array<{ id: string; employee_id: string; created_at: string }>>(
+          supabase.from('kpi_revision_requests').select('id, employee_id, created_at')
+            .in('employee_id', ids).eq('status', 'pending_manager'),
+        ),
+        unwrap<Array<{ id: string; employee_id: string; submission_id: string; raised_at: string }>>(
+          supabase.from('kpi_score_queries').select('id, employee_id, submission_id, raised_at')
+            .in('employee_id', ids).eq('status', 'open'),
+        ),
+      ])
+
+      // The month a question is about lives on its submission.
+      const questionMonth = new Map<string, string>()
+      if (questions.length) {
+        const rows = await unwrap<Array<{ id: string; period_month: string }>>(
+          supabase.from('kpi_submissions').select('id, period_month')
+            .in('id', [...new Set(questions.map(q => q.submission_id))]),
+        )
+        for (const r of rows) questionMonth.set(r.id, r.period_month)
+      }
+
+      const byKey = new Map<string, InboxRow>()
+      const people = new Map(team.map(p => [p.id, p]))
+      const add = (employeeId: string, kind: InboxKind, item: InboxItem) => {
+        const person = people.get(employeeId)
+        if (!person) return
+        const key = `${employeeId}:${kind}`
+        const row = byKey.get(key) ?? { person, kind, items: [] }
+        row.items.push(item)
+        byKey.set(key, row)
+        counts[kind] += 1
+      }
+      for (const s of subs) add(s.employee_id, 'score', { id: s.id, month: s.period_month, since: s.self_submitted_at ?? s.updated_at })
+      for (const a of kpis) add(a.employee_id, 'kpi', { id: a.id, month: null, since: a.submitted_at ?? a.updated_at })
+      for (const r of records) {
+        add(r.employee_id, 'request', {
+          id: r.id, month: r.period_month, since: r.created_at, what: r.kind === 'reopen' ? 'reopen' : 'deletion',
+        })
+      }
+      for (const r of revisions) add(r.employee_id, 'request', { id: r.id, month: null, since: r.created_at, what: 'revision' })
+      for (const q of questions) {
+        add(q.employee_id, 'question', { id: q.id, month: questionMonth.get(q.submission_id) ?? null, since: q.raised_at })
+      }
+
+      // Months in order inside a row, so Score opens the oldest; rows by who has waited longest.
+      const rows = [...byKey.values()]
+      for (const r of rows) {
+        r.items.sort((a, b) => (a.month ?? '').localeCompare(b.month ?? '') || a.since.localeCompare(b.since))
+      }
+      const oldest = (r: InboxRow) => r.items.reduce((m, i) => (i.since < m ? i.since : m), r.items[0].since)
+      rows.sort((a, b) => oldest(a).localeCompare(oldest(b)))
+      return { rows, counts, total: counts.score + counts.kpi + counts.request + counts.question }
+    },
+  })
+}
+
+// ---------------------------------------------------------------------
 // Analysis
 // ---------------------------------------------------------------------
 
