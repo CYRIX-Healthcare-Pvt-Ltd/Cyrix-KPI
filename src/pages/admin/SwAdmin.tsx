@@ -11,6 +11,7 @@ import DigestAdmin from './DigestAdmin'
 import AdminsTab from './AdminsTab'
 import PlatformAdmin from './PlatformAdmin'
 import ModuleSummary from './ModuleSummary'
+import CyrMap from './CyrMap'
 import CalAdmin from './CalAdmin'
 import { SortHeader } from '@/components/ui'
 import { ReviveLabAccess } from '@/pages/admin/ReviveLabAccess'
@@ -944,7 +945,7 @@ export function BulkAssign<T>({
  * not come for.
  */
 function KpiTab() {
-  const [view, setView] = useState<'timing' | 'bulk' | 'edit' | 'report'>('timing')
+  const [view, setView] = useState<'timing' | 'bulk' | 'edit' | 'report' | 'cyr'>('timing')
 
   return (
     <div className="space-y-5">
@@ -956,6 +957,8 @@ function KpiTab() {
           { key: 'edit' as const, label: 'Edit a KPI' },
           // The KPI report, as HR has it under Reports (the user, 19 Oct; 0216 lets SW Admin read every KPI).
           { key: 'report' as const, label: 'KPI report' },
+          // KL engineers' CYR ID → E-code, for the automatic KPIs (the user, 15 Dec).
+          { key: 'cyr' as const, label: 'CYR IDs' },
         ]).map(t => (
           <button
             key={t.key}
@@ -971,7 +974,7 @@ function KpiTab() {
         ))}
       </div>
 
-      {view === 'timing' ? <KpiTiming /> : view === 'bulk' ? <BulkKpi /> : view === 'edit' ? <KpiEdit /> : <KpiReport />}
+      {view === 'timing' ? <KpiTiming /> : view === 'bulk' ? <BulkKpi /> : view === 'edit' ? <KpiEdit /> : view === 'cyr' ? <CyrMap /> : <KpiReport />}
     </div>
   )
 }
