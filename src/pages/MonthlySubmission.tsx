@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import {
   ArrowLeft, Send, Save, Lock, Trash2, Undo2, MessageSquare, MessageSquarePlus, Paperclip, CheckCircle2,
   Shuffle, ArrowUp, ArrowDown,
+  Bot,
 } from 'lucide-react'
 import { ScoreCutNotice } from '@/components/ScoreCutReason'
 import { SelfParts, PartsTable, partsAverage, type PartDraft } from '@/components/CoreParts'
@@ -683,7 +684,7 @@ export default function MonthlySubmission() {
                 */}
                 <div>
                   <label className="label text-xs" htmlFor={`ach-${item.id}`}>
-                    Achieved{kaValue(ka, item.id) !== undefined && <span className="ml-1 text-ink-400">· Auto</span>}
+                    Achieved{kaValue(ka, item.id) !== undefined && <><span className="ml-1 text-ink-400">·</span> <Bot className="ka-bot inline h-3.5 w-3.5 align-[-2px]" aria-hidden /> <span className="ka-auto">AUTO</span></>}
                   </label>
                   <OutOfInput
                     id={`ach-${item.id}`}

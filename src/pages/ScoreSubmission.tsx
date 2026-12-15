@@ -5,6 +5,7 @@ import clsx from 'clsx'
 import {
   ArrowLeft, ArrowDown, Check, Undo2, Lock, Trash2, MessageSquare,
   ArrowUp,
+  Bot,
 } from 'lucide-react'
 import { ScoreCutPrompt } from '@/components/ScoreCutReason'
 import RuleTraits from '@/components/RuleTraits'
@@ -796,7 +797,7 @@ function ScoreSubmissionPage() {
 
                 <div>
                   <label className="label text-xs !text-ink-900" htmlFor={`mgr-${item.id}`}>
-                    My figure{kaValue(ka, item.id) !== undefined && <span className="ml-1 font-normal text-ink-400">· Auto</span>}
+                    My figure{kaValue(ka, item.id) !== undefined && <><span className="ml-1 font-normal text-ink-400">·</span> <Bot className="ka-bot inline h-3.5 w-3.5 align-[-2px]" aria-hidden /> <span className="ka-auto">AUTO</span></>}
                   </label>
                   {/* In the target's terms, as the team member's own box now is. */}
                   <OutOfInput

@@ -1269,3 +1269,20 @@
   :root:not([data-theme='light']) .cyra-by .cyra-by-dark { display: block; }
 }
 @media (max-width: 639px) { .cyra-by { display: none; } }
+
+/* "AUTO" beside an automatic KPI figure (KL automation, 16 Dec): a shining gradient so it reads as filled by the system. */
+.ka-auto {
+  background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6, #22d3ee);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 700;
+  filter: drop-shadow(0 0 4px rgba(167, 139, 250, 0.55));
+  animation: ka-shine 3s linear infinite;
+}
+@keyframes ka-shine { to { background-position: 300% 0; } }
+@media (prefers-reduced-motion: reduce) { .ka-auto { animation: none; } }
+.ka-bot { color: #a78bfa; filter: drop-shadow(0 0 3px rgba(34, 211, 238, 0.8)); animation: ka-bot 2.4s ease-in-out infinite; }
+@keyframes ka-bot { 50% { color: #22d3ee; filter: drop-shadow(0 0 5px rgba(167, 139, 250, 0.9)); } }
+@media (prefers-reduced-motion: reduce) { .ka-bot { animation: none; } }
