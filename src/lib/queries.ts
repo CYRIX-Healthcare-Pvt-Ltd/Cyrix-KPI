@@ -814,6 +814,30 @@ export function useOpenSubmission() {
   })
 }
 
+/**
+ * KL automatic KPIs (0349, test logins only): which items of a month are automatic and their figures. The call also
+ * writes the figures into the month, so the page refetches once it lands.
+ */
+export function useKaFill(submissionId: string | undefined) {
+  return useQuery({
+    queryKey: ['ka_fill', submissionId],
+    enabled: !!submissionId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ka_fill', { p_submission: submissionId })
+      if (error) return { figures: {}, items: {} } as KaFill
+      return { figures: data?.figures ?? {}, items: data?.items ?? {} } as KaFill
+    },
+  })
+}
+export type KaFill = { figures: Record<string, number | null>; items: Record<string, string> }
+export const kaValue = (ka: KaFill | undefined, itemId: string) => {
+  const src = ka?.items?.[itemId]
+  if (!src) return undefined
+  const v = ka?.figures?.[src]
+  return v == null ? '' : String(v)
+}
+
 /** Saves achieved values. Scores are recomputed by the DB trigger. */
 export function useSaveItemValues() {
   const qc = useQueryClient()

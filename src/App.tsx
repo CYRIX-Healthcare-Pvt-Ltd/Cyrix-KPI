@@ -23,6 +23,7 @@ const ApprovalsInbox    = lazyRoute(() => import('@/pages/ApprovalsInbox'))
 const ScoreSubmission   = lazyRoute(() => import('@/pages/ScoreSubmission'))
 const TeamMember        = lazyRoute(() => import('@/pages/TeamMember'))
 const AdminOverview     = lazyRoute(() => import('@/pages/admin/AdminOverview'))
+const AutoKpiPage        = lazyRoute(() => import('@/pages/AutoKpi'))
 const AdminEmployees    = lazyRoute(() => import('@/pages/admin/AdminEmployees'))
 const AdminReports      = lazyRoute(() => import('@/pages/admin/AdminReports'))
 const AdminRequests     = lazyRoute(() => import('@/pages/admin/AdminRequests'))
@@ -176,6 +177,7 @@ export default function App() {
           <Route path="approvals/questions" element={<RequireManager><ScoreQueries /></RequireManager>} />
           <Route path="score/:submissionId" element={<RequireManager><ScoreSubmission /></RequireManager>} />
 
+          <Route path="auto-kpi" element={<AutoKpiPage />} />
           <Route path="admin" element={<RequireHr><AdminOverview /></RequireHr>} />
           <Route path="admin/employees" element={<RequireHr><AdminEmployees /></RequireHr>} />
           <Route path="admin/reports" element={<RequireHr><AdminReports /></RequireHr>} />

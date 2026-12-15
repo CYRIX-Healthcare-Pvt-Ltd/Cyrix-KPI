@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase'
 import { useQuery } from '@tanstack/react-query'
 import { useReveal } from '@/lib/useReveal'
 import {
-  useSubmissionById, useSaveItemValues, useSaveCoreRatings, useSaveCoreParts,
+  useKaFill, kaValue, useSubmissionById, useSaveItemValues, useSaveCoreRatings, useSaveCoreParts,
   useSubmissionAction, useCoreValues, useOpenRequestFor, useRequestAction,
   useSaveMonthlyTarget, useMonthClose, useScoreQueryState, useTatPolicy, forPeople,
 } from '@/lib/queries'
@@ -208,6 +208,17 @@ function ScoreSubmissionPage() {
     setRemarks(data.submission.manager_remarks ?? '')
     setCutReason(data.submission.score_cut_reason ?? '')
   }, [data])
+
+  // KL automatic KPIs (0349, test logins only): the figure fills the box, which is then locked.
+  const ka = useKaFill(submissionId).data
+  const kaRefetched = useRef(false)
+  useEffect(() => {
+    if (!ka || !data?.items) return
+    const auto = Object.fromEntries(data.items.flatMap(i => { const v = kaValue(ka, i.id); return v === undefined ? [] : [[i.id, v]] }))
+    if (!Object.keys(auto).length) return
+    setAchieved(prev => ({ ...prev, ...auto }))
+    if (!kaRefetched.current) { kaRefetched.current = true; refetch() }
+  }, [ka, data])
 
   /** The target as currently typed, falling back to what was saved. */
   const targetOf = (item: KpiSubmissionItem) => {
@@ -785,13 +796,13 @@ function ScoreSubmissionPage() {
 
                 <div>
                   <label className="label text-xs !text-ink-900" htmlFor={`mgr-${item.id}`}>
-                    My figure
+                    My figure{kaValue(ka, item.id) !== undefined && <span className="ml-1 font-normal text-ink-400">· Auto</span>}
                   </label>
                   {/* In the target's terms, as the team member's own box now is. */}
                   <OutOfInput
                     id={`mgr-${item.id}`}
                     target={targets[item.id] ?? ''}
-                    disabled={!editable}
+                    disabled={!editable || kaValue(ka, item.id) !== undefined}
                     // The one box on the row that is the manager's to fill: marked until it is.
                     className={editable && (achieved[item.id] ?? '').trim() === ''
                       ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-200'
