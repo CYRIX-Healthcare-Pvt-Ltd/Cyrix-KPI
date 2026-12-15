@@ -946,8 +946,8 @@ export function BulkAssign<T>({
  */
 function KpiTab() {
   // CYR IDs: test logins only for now (the user, 15 Dec).
-  const { employee } = useAuth()
-  const isTest = ['E6666', 'E7777', 'E8888', 'E9999'].includes((employee?.ecode ?? '').toUpperCase())
+  const { employee, isSwAdmin } = useAuth()
+  const isTest = isSwAdmin || ['E6666', 'E7777', 'E8888', 'E9999'].includes((employee?.ecode ?? '').toUpperCase())
   const [view, setView] = useState<'timing' | 'bulk' | 'edit' | 'report' | 'cyr'>('timing')
 
   return (
