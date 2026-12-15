@@ -945,6 +945,9 @@ export function BulkAssign<T>({
  * not come for.
  */
 function KpiTab() {
+  // CYR IDs: test logins only for now (the user, 15 Dec).
+  const { employee } = useAuth()
+  const isTest = ['E6666', 'E7777', 'E8888', 'E9999'].includes((employee?.ecode ?? '').toUpperCase())
   const [view, setView] = useState<'timing' | 'bulk' | 'edit' | 'report' | 'cyr'>('timing')
 
   return (
@@ -958,7 +961,7 @@ function KpiTab() {
           // The KPI report, as HR has it under Reports (the user, 19 Oct; 0216 lets SW Admin read every KPI).
           { key: 'report' as const, label: 'KPI report' },
           // KL engineers' CYR ID → E-code, for the automatic KPIs (the user, 15 Dec).
-          { key: 'cyr' as const, label: 'CYR IDs' },
+          ...(isTest ? [{ key: 'cyr' as const, label: 'CYR IDs' }] : []),
         ]).map(t => (
           <button
             key={t.key}
