@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import MeetRing from '@/components/MeetRing'
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import clsx from 'clsx'
 import {
@@ -264,6 +265,7 @@ export default function Shell() {
           Without this the team average reached the nav.
         */}
         <div style={scopeStyle}>
+          <MeetRing ecode={employee?.ecode} name={employee?.full_name} />
           <Outlet />
         </div>
       </AppFrame>

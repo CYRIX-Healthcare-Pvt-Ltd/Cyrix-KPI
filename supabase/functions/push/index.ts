@@ -220,6 +220,27 @@ Deno.serve(async req => {
   // Reminders still reach the bell with devices off (0175), like a sent message.
   if (!devicesOn && input.action !== 'send' && input.action !== 'digest' && input.action !== 'reminders') return json({ off: true })
 
+  // Cyrix Meet demo (the user, 15 Dec): a test login rings another test login whose phone is locked or elsewhere.
+  if (input.action === 'meet_ring') {
+    if (!devicesOn) return json({ off: true })
+    const TEST = ['E6666', 'E7777', 'E8888', 'E9999']
+    const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth: { persistSession: false }, global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    })
+    const { data: u } = await user.auth.getUser()
+    const from = String(u?.user?.email ?? '').split('@')[0].toUpperCase()
+    const to = String(input.to ?? '').toUpperCase()
+    if (!TEST.includes(from) || !TEST.includes(to)) return json({ error: 'Not allowed' }, 403)
+    const { data: rows } = await db.from('employees').select('id, ecode, full_name').in('ecode', [from, to])
+    const caller = rows?.find(r => r.ecode === from), callee = rows?.find(r => r.ecode === to)
+    if (!callee) return json({ error: 'Not found' }, 404)
+    const name = String(caller?.full_name ?? from).trim()
+    return json(await deliver(db, [String(callee.id)], {
+      title: `${name} is calling you`, body: 'Cyrix Meet · tap to answer',
+      url: `/meet?answer=${encodeURIComponent(from)}&name=${encodeURIComponent(name)}`, tag: `meet-${from}`,
+    }))
+  }
+
   // ---- the timers ----
   if (input.action === 'bell' || input.action === 'reminders' || input.action === 'queued') {
     if (req.headers.get('x-push-key') !== Deno.env.get('PUSH_REMINDER_KEY')) return json({ error: 'Not allowed' }, 403)
