@@ -212,6 +212,21 @@ Deno.serve(async req => {
     input = { ...(r.payload as Record<string, unknown>), action: r.kind }
   }
 
+  // Cyrix Meet relay (the user, 15 Dec: calls on 4G cancelled while connecting): the ExpressTURN login, from the
+  // secrets, only to a signed-in test login. Comes before the devices-off check: it sends nothing to a phone.
+  if (input.action === 'meet_ice') {
+    const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth: { persistSession: false }, global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    })
+    const { data: u } = await user.auth.getUser()
+    const who = String(u?.user?.email ?? '').split('@')[0].toUpperCase()
+    if (!['E6666', 'E7777', 'E8888', 'E9999'].includes(who)) return json({ error: 'Not allowed' }, 403)
+    const username = Deno.env.get('EXPRESSTURN_USER'), credential = Deno.env.get('EXPRESSTURN_PASS')
+    const ice: unknown[] = [{ urls: ['stun:stun.l.google.com:19302'] }]
+    if (username && credential) ice.push({ urls: ['turn:free.expressturn.com:3478?transport=udp', 'turn:free.expressturn.com:3478?transport=tcp'], username, credential })
+    return json({ iceServers: ice })
+  }
+
   // Switched off by SW Admin (0161): nothing reaches a phone or desktop.
   // The app itself carries on — a message still lands in the bell (the
   // user: "when disabled means only device notification, not in app").
