@@ -8,6 +8,8 @@ type Row = { cyr: string; employee_id: string; ecode: string; name: string; func
 type Status = { map: number; tm: number; pm: number; unmapped: { cyr: string; n: number }[];
   last: Record<string, { at: string; rows: number; by: string }> }
 
+type Sug = { employee_id: string; ecode: string; name: string; cyr: string; tickets: number; total: number; taken_ecode: string | null; taken_name: string | null }
+
 const day = (s?: string) => (s ? new Date(s).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
 
 /** KL engineers' CYR ID → E-code, for the automatic KPIs (the user, 15 Dec). */
@@ -17,6 +19,20 @@ export default function CyrMap() {
     const { data, error } = await supabase.rpc('ka_cyr_list'); if (error) throw error; return data as Row[] } })
   const status = useQuery({ queryKey: ['ka-status'], queryFn: async () => {
     const { data, error } = await supabase.rpc('ka_status'); if (error) throw error; return data as Status } })
+  // From Travel ticket visits (0353, the user, 16 Dec): nothing is linked until Accept.
+  const sug = useQuery({ queryKey: ['ka-cyr-suggest'], queryFn: async () => {
+    const { data, error } = await supabase.rpc('ka_cyr_suggest'); if (error) throw error; return data as Sug[] } })
+  const [ask, setAsk] = useState<{ s: Sug; skip: boolean } | null>(null)
+  const [sugErr, setSugErr] = useState<{ id: string; msg: string } | null>(null)
+  const decide = async (x: Sug, skip: boolean) => {
+    setSugErr(null); setBusy(true)
+    const { error } = skip
+      ? await supabase.rpc('ka_cyr_skip_set', { p_employee: x.employee_id, p_cyr: x.cyr })
+      : await supabase.rpc('ka_cyr_set', { p_cyr: x.cyr, p_ecode: x.ecode })
+    setBusy(false); setAsk(null)
+    if (error) { setSugErr({ id: x.employee_id, msg: error.message }); return }
+    qc.invalidateQueries({ queryKey: ['ka-cyr'] }); qc.invalidateQueries({ queryKey: ['ka-status'] }); qc.invalidateQueries({ queryKey: ['ka-cyr-suggest'] })
+  }
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<'cyr' | 'name' | 'at'>('cyr')
   const [cyr, setCyr] = useState('')
@@ -55,6 +71,40 @@ export default function CyrMap() {
               {u && <div className="text-[11px] text-ink-400">{(u as { by: string }).by} · {day((u as { at: string }).at)}</div>}
             </div>
           ))}
+        </div>
+      )}
+
+      {(sug.data?.length ?? 0) > 0 && (
+        <div className="rounded-lg border border-sky-300 bg-sky-50 p-3">
+          <div className="mb-2 text-sm font-medium text-sky-900">Suggested from Travel tickets ({sug.data!.length})</div>
+          <div className="space-y-1.5">
+            {sug.data!.map(x => (
+              <div key={x.employee_id} className="rounded-lg border border-sky-200 bg-surface px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm text-ink-900">{x.name} ({x.ecode}) → <b>{x.cyr}</b></div>
+                    <div className="text-xs text-ink-500">
+                      {x.tickets} of {x.total} tickets
+                      {x.taken_ecode && <span className="font-medium text-amber-700"> · {x.cyr} is with {x.taken_name} ({x.taken_ecode})</span>}
+                    </div>
+                  </div>
+                  {ask?.s.employee_id === x.employee_id ? (
+                    <span className="flex items-center gap-2 text-xs">
+                      <span className="text-ink-700">{ask.skip ? `Skip ${x.cyr} for ${x.name}?` : x.taken_ecode ? `Move ${x.cyr} to ${x.name}?` : `Link ${x.cyr} to ${x.name}?`}</span>
+                      <button disabled={busy} onClick={() => decide(x, ask.skip)} className="btn-primary h-8 px-3 text-xs">{busy ? <Spinner /> : 'Yes'}</button>
+                      <button onClick={() => setAsk(null)} className="btn-secondary h-8 px-3 text-xs">No</button>
+                    </span>
+                  ) : (
+                    <span className="flex gap-2">
+                      <button onClick={() => setAsk({ s: x, skip: false })} className="btn-primary h-8 px-3 text-xs">{x.taken_ecode ? 'Move here' : 'Accept'}</button>
+                      <button onClick={() => setAsk({ s: x, skip: true })} className="btn-secondary h-8 px-3 text-xs">Skip</button>
+                    </span>
+                  )}
+                </div>
+                {sugErr?.id === x.employee_id && <p className="mt-1 text-xs text-red-600">{sugErr.msg}</p>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
