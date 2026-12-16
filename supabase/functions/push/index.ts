@@ -359,6 +359,17 @@ Deno.serve(async req => {
     return json(await sendQueued(db, ['travel', 'ops'], me as string))
   }
 
+  // ---- a Digest upload's Remind (0346): the bell line it just wrote, to phones too (16 Dec: it reached the bell only) ----
+  if (input.action === 'digest_remind') {
+    const auth = req.headers.get('Authorization') ?? ''
+    const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth: { persistSession: false }, global: { headers: { Authorization: auth } },
+    })
+    const { data: me } = await user.rpc('current_employee_id')
+    if (!me) return json({ error: 'Not allowed' }, 403)
+    return json(await sendQueued(db, ['manual'], me as string))
+  }
+
   // ---- a draft sent as a test (0187): only to the people it was sent to, on their devices ----
   if (input.action === 'digest_test') {
     const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {

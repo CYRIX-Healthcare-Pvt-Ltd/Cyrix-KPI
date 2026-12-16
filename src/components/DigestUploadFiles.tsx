@@ -61,7 +61,10 @@ export default function UploadFiles({ postId, title, published }: { postId: stri
     try {
       const { data, error } = await supabase.rpc('digest_upload_remind', { p_id: postId })
       if (error) throw new Error(friendlyError(error))
-      setMsg({ ok: true, text: `Reminded ${data as number} people.` })
+      // The bell line, to their phones as well.
+      const { data: sent } = await supabase.functions.invoke('push', { body: { action: 'digest_remind' } })
+      const phones = (sent as { delivered?: number } | null)?.delivered ?? 0
+      setMsg({ ok: true, text: `Reminded ${data as number} people${phones ? `, on ${phones} phones` : ''}.` })
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(null) }
   }
 
