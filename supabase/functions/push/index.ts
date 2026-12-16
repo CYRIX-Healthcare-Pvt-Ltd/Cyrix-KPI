@@ -212,6 +212,21 @@ Deno.serve(async req => {
     input = { ...(r.payload as Record<string, unknown>), action: r.kind }
   }
 
+  // Cyrix Meet relay (the user, 15 Dec: calls on 4G cancelled while connecting): the ExpressTURN login, from the
+  // secrets, only to a signed-in test login. Comes before the devices-off check: it sends nothing to a phone.
+  if (input.action === 'meet_ice') {
+    const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth: { persistSession: false }, global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    })
+    const { data: u } = await user.auth.getUser()
+    const who = String(u?.user?.email ?? '').split('@')[0].toUpperCase()
+    if (!['E6666', 'E7777', 'E8888', 'E9999'].includes(who)) return json({ error: 'Not allowed' }, 403)
+    const username = Deno.env.get('EXPRESSTURN_USER'), credential = Deno.env.get('EXPRESSTURN_PASS')
+    const ice: unknown[] = [{ urls: ['stun:stun.l.google.com:19302'] }]
+    if (username && credential) ice.push({ urls: ['turn:free.expressturn.com:3478?transport=udp', 'turn:free.expressturn.com:3478?transport=tcp'], username, credential })
+    return json({ iceServers: ice })
+  }
+
   // Switched off by SW Admin (0161): nothing reaches a phone or desktop.
   // The app itself carries on — a message still lands in the bell (the
   // user: "when disabled means only device notification, not in app").
@@ -219,6 +234,27 @@ Deno.serve(async req => {
   const devicesOn = on !== false
   // Reminders still reach the bell with devices off (0175), like a sent message.
   if (!devicesOn && input.action !== 'send' && input.action !== 'digest' && input.action !== 'reminders') return json({ off: true })
+
+  // Cyrix Meet demo (the user, 15 Dec): a test login rings another test login whose phone is locked or elsewhere.
+  if (input.action === 'meet_ring') {
+    if (!devicesOn) return json({ off: true })
+    const TEST = ['E6666', 'E7777', 'E8888', 'E9999']
+    const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth: { persistSession: false }, global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    })
+    const { data: u } = await user.auth.getUser()
+    const from = String(u?.user?.email ?? '').split('@')[0].toUpperCase()
+    const to = String(input.to ?? '').toUpperCase()
+    if (!TEST.includes(from) || !TEST.includes(to)) return json({ error: 'Not allowed' }, 403)
+    const { data: rows } = await db.from('employees').select('id, ecode, full_name').in('ecode', [from, to])
+    const caller = rows?.find(r => r.ecode === from), callee = rows?.find(r => r.ecode === to)
+    if (!callee) return json({ error: 'Not found' }, 404)
+    const name = String(caller?.full_name ?? from).trim()
+    return json(await deliver(db, [String(callee.id)], {
+      title: `${name} is calling you`, body: 'Cyrix Meet · tap to answer',
+      url: `/meet?answer=${encodeURIComponent(from)}&name=${encodeURIComponent(name)}`, tag: `meet-${from}`,
+    }))
+  }
 
   // ---- the timers ----
   if (input.action === 'bell' || input.action === 'reminders' || input.action === 'queued') {
@@ -321,6 +357,17 @@ Deno.serve(async req => {
     const { data: me } = await user.rpc('current_employee_id')
     if (!me) return json({ error: 'Not allowed' }, 403)
     return json(await sendQueued(db, ['travel', 'ops'], me as string))
+  }
+
+  // ---- a Digest upload's Remind (0346): the bell line it just wrote, to phones too (16 Dec: it reached the bell only) ----
+  if (input.action === 'digest_remind') {
+    const auth = req.headers.get('Authorization') ?? ''
+    const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth: { persistSession: false }, global: { headers: { Authorization: auth } },
+    })
+    const { data: me } = await user.rpc('current_employee_id')
+    if (!me) return json({ error: 'Not allowed' }, 403)
+    return json(await sendQueued(db, ['manual'], me as string))
   }
 
   // ---- a draft sent as a test (0187): only to the people it was sent to, on their devices ----

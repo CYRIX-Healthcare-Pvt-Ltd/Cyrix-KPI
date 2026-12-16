@@ -440,15 +440,15 @@ export default function ChatBot() {
       list.push({
         key: pending!.scoring === 1 ? 'nudge.score1' : 'nudge.score',
         vars: { n: pending!.scoring },
-        to: '/team',
-        toLabel: 'My Team',
+        to: '/approvals',
+        toLabel: 'Approvals',
       })
       if (daysLeft(month, 'manager', policy) !== null) {
         list.push({
           key: 'nudge.scoreday',
           vars: { month: monthLabel(month), day: lastDayLabel(month, 'manager', policy) ?? '' },
-          to: '/team',
-          toLabel: 'My Team',
+          to: '/approvals',
+          toLabel: 'Approvals',
         })
       }
     }

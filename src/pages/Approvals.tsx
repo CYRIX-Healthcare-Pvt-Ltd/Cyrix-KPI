@@ -1,4 +1,5 @@
 import { useState, Fragment } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   CheckSquare, Check, X, Pencil, CheckCheck, Shuffle, TrendingDown,
   FileSpreadsheet, Save,
@@ -19,25 +20,32 @@ import { StartMonthBanner } from '@/components/StartMonth'
 import RuleTraits from '@/components/RuleTraits'
 import { RuleChip } from '@/components/KpiRowEditor'
 import type { KpiAssignment, KpiAssignmentItem, Section, Alternate } from '@/types/db'
+import BackToApprovals from '@/components/BackToApprovals'
 
 export default function Approvals() {
   const { employee } = useAuth()
   const fy = currentFy()
   const { data, isLoading } = usePendingApprovals(employee?.id, fy)
-  const [expanded, setExpanded] = useState<string | null>(null)
+  // Opened from a row on Approvals: that person's KPI is the one shown open.
+  const opened = (useLocation().state as { open?: string } | null)?.open ?? null
+  const [expanded, setExpanded] = useState<string | null>(opened)
 
   if (isLoading) return <PageLoader />
 
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={CheckSquare} title="Nothing waiting for approval">
-        When someone on your team submits their KPI for FY {fy}, it will appear here.
-      </EmptyState>
+      <div className="space-y-5">
+        <BackToApprovals />
+        <EmptyState icon={CheckSquare} title="Nothing waiting for approval">
+          When someone on your team submits their KPI for FY {fy}, it will appear here.
+        </EmptyState>
+      </div>
     )
   }
 
   return (
     <div className="space-y-5">
+      <BackToApprovals />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-ink-900">KPI approvals</h1>

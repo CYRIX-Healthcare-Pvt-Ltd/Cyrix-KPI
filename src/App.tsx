@@ -19,9 +19,11 @@ const Team              = lazyRoute(() => import('@/pages/Team'))
 const TeamAnalysis      = lazyRoute(() => import('@/pages/TeamAnalysis'))
 const TeamTemplates     = lazyRoute(() => import('@/pages/TeamTemplates'))
 const Approvals         = lazyRoute(() => import('@/pages/Approvals'))
+const ApprovalsInbox    = lazyRoute(() => import('@/pages/ApprovalsInbox'))
 const ScoreSubmission   = lazyRoute(() => import('@/pages/ScoreSubmission'))
 const TeamMember        = lazyRoute(() => import('@/pages/TeamMember'))
 const AdminOverview     = lazyRoute(() => import('@/pages/admin/AdminOverview'))
+const AutoKpiPage        = lazyRoute(() => import('@/pages/AutoKpi'))
 const AdminEmployees    = lazyRoute(() => import('@/pages/admin/AdminEmployees'))
 const AdminReports      = lazyRoute(() => import('@/pages/admin/AdminReports'))
 const AdminRequests     = lazyRoute(() => import('@/pages/admin/AdminRequests'))
@@ -167,9 +169,15 @@ export default function App() {
               full. Reached from a button on My Team. */}
           <Route path="team/templates" element={<RequireManager><TeamTemplates /></RequireManager>} />
           <Route path="team/:employeeId" element={<RequireManager><TeamMember /></RequireManager>} />
-          <Route path="approvals" element={<RequireManager><Approvals /></RequireManager>} />
+          {/* Approvals is everything waiting for a manager (Joy sir, 14 Dec); what it opens sits under it, so the tab
+              stays lit. /deletions and /queries stay for HR and for links already sent. */}
+          <Route path="approvals" element={<RequireManager><ApprovalsInbox /></RequireManager>} />
+          <Route path="approvals/kpi" element={<RequireManager><Approvals /></RequireManager>} />
+          <Route path="approvals/requests" element={<RequireManager><DeletionRequests /></RequireManager>} />
+          <Route path="approvals/questions" element={<RequireManager><ScoreQueries /></RequireManager>} />
           <Route path="score/:submissionId" element={<RequireManager><ScoreSubmission /></RequireManager>} />
 
+          <Route path="auto-kpi" element={<AutoKpiPage />} />
           <Route path="admin" element={<RequireHr><AdminOverview /></RequireHr>} />
           <Route path="admin/employees" element={<RequireHr><AdminEmployees /></RequireHr>} />
           <Route path="admin/reports" element={<RequireHr><AdminReports /></RequireHr>} />

@@ -61,7 +61,7 @@ export function reportError(reason: unknown, where?: string): void {
 */
 const TESTING = /^(localhost|127(\.\d+){3}|\[::1\]|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$|\.localhost$/i
 
-/** Once, before React mounts. `app` is the module code: portal, kpi, spare, bemmp, revive, travel, tasks. */
+/** Once, before React mounts. `app` is the module code: portal, kpi, bemmp, revive, travel, tasks. */
 export function startErrorReporting(client: SupabaseClient | null | undefined, app: string, build?: string | null): void {
   if (TESTING.test(location.hostname)) return
   db = client

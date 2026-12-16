@@ -476,6 +476,20 @@
     Violet rather than any of the score colours on purpose. Nothing about
     a navigation button should look like a band.
   */
+  /*
+   * Approvals: one colour a kind of work, so a row says what it is before it is read (the user, 14 Dec: "each
+   * type give unique button colors"). Fixed colours with white text, like .btn-excel and .btn-analysis, so they
+   * read the same in light and dark.
+   */
+  .btn-kind-score { @apply btn text-white; background-color: #b45309; }
+  .btn-kind-kpi { @apply btn text-white; background-color: #047857; }
+  .btn-kind-request { @apply btn text-white; background-color: #6d28d9; }
+  .btn-kind-question { @apply btn text-white; background-color: #1d4ed8; }
+  .btn-kind-score:hover:not(:disabled), .btn-kind-score:focus-visible:not(:disabled) { background-color: #92400e; }
+  .btn-kind-kpi:hover:not(:disabled), .btn-kind-kpi:focus-visible:not(:disabled) { background-color: #065f46; }
+  .btn-kind-request:hover:not(:disabled), .btn-kind-request:focus-visible:not(:disabled) { background-color: #5b21b6; }
+  .btn-kind-question:hover:not(:disabled), .btn-kind-question:focus-visible:not(:disabled) { background-color: #1e40af; }
+
   .btn-analysis {
     @apply btn whitespace-nowrap px-3 text-[13px] text-white
            ring-1 ring-inset ring-white/10 sm:px-4 sm:text-sm;
@@ -1255,3 +1269,20 @@
   :root:not([data-theme='light']) .cyra-by .cyra-by-dark { display: block; }
 }
 @media (max-width: 639px) { .cyra-by { display: none; } }
+
+/* "AUTO" beside an automatic KPI figure (KL automation, 16 Dec): a shining gradient so it reads as filled by the system. */
+.ka-auto {
+  background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6, #22d3ee);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 700;
+  filter: drop-shadow(0 0 4px rgba(167, 139, 250, 0.55));
+  animation: ka-shine 3s linear infinite;
+}
+@keyframes ka-shine { to { background-position: 300% 0; } }
+@media (prefers-reduced-motion: reduce) { .ka-auto { animation: none; } }
+.ka-bot { color: #a78bfa; filter: drop-shadow(0 0 3px rgba(34, 211, 238, 0.8)); animation: ka-bot 2.4s ease-in-out infinite; }
+@keyframes ka-bot { 50% { color: #22d3ee; filter: drop-shadow(0 0 5px rgba(167, 139, 250, 0.9)); } }
+@media (prefers-reduced-motion: reduce) { .ka-bot { animation: none; } }

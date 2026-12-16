@@ -447,12 +447,13 @@ export default function Help() {
           lead={t('team.lead')}
           watch={watch}
           points={[
+            { what: t('team.inbox.what'), how: t('team.inbox.how'), to: '/approvals', cta: 'Open approvals' },
             { what: t('team.p1.what'), how: t('team.p1.how'), to: '/approvals', cta: 'Open approvals', video: MANUAL_VIDEOS.approve },
             { what: t('team.p2.what'), how: t('team.p2.how'), to: '/approvals', cta: 'Open approvals' },
             { what: t('team.reopen.what'), how: t('team.reopen.how'), to: '/team', cta: 'Open my team' },
             { what: t('team.p3.what'), how: t('team.p3.how'), to: '/team', cta: 'Open my team', video: MANUAL_VIDEOS.score },
             { what: t('team.p4.what'), how: t('team.p4.how'), to: '/team', cta: 'Open my team' },
-            { what: t('team.p5.what'), how: t('team.p5.how'), to: '/queries', cta: 'Open queries' },
+            { what: t('team.p5.what'), how: t('team.p5.how'), to: '/approvals', cta: 'Open approvals' },
             { what: t('team.p6.what'), how: t('team.p6.how'), to: '/team', cta: 'Open my team' },
             { what: t('team.p7.what'), how: t('team.p7.how'), to: '/team', cta: 'Open my team' },
             { what: t('team.p8.what'), how: t('team.p8.how'), to: '/team/analysis', cta: 'Open team analysis' },

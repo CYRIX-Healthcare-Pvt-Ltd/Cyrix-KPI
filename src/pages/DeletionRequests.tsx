@@ -7,6 +7,7 @@ import { monthLabel } from '@/lib/fy'
 import { PageLoader, Alert, Spinner, EmptyState } from '@/components/ui'
 import { waitingLabel } from '@/lib/tat'
 import type { RecordRequest } from '@/types/db'
+import BackToApprovals from '@/components/BackToApprovals'
 
 const STAGE_LABEL: Record<string, string> = {
   pending_manager: 'With the reporting manager',
@@ -96,6 +97,7 @@ export default function DeletionRequests() {
 
   return (
     <div className="space-y-5">
+      <BackToApprovals />
       <div>
         <h1 className="text-xl font-semibold text-ink-900">Record requests</h1>
         <p className="mt-0.5 text-sm text-ink-500">

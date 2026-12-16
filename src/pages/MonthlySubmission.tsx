@@ -5,6 +5,7 @@ import {
   ArrowLeft, Send, Save, Lock, Trash2, Undo2, MessageSquare, MessageSquarePlus, Paperclip, CheckCircle2,
   Shuffle, ArrowUp, ArrowDown,
 } from 'lucide-react'
+import AutoBadge from '@/components/AutoBadge'
 import { ScoreCutNotice } from '@/components/ScoreCutReason'
 import { SelfParts, PartsTable, partsAverage, type PartDraft } from '@/components/CoreParts'
 import RuleTraits from '@/components/RuleTraits'
@@ -15,7 +16,7 @@ import { supabase, friendlyError } from '@/lib/supabase'
 import { useQuery } from '@tanstack/react-query'
 import Dialog from '@/components/Dialog'
 import {
-  useSubmission, useOpenSubmission, useSaveItemValues, useSaveCoreRatings, useSaveCoreParts,
+  useKaFill, kaValue, useSubmission, useOpenSubmission, useSaveItemValues, useSaveCoreRatings, useSaveCoreParts,
   useSubmissionAction, useCoreValues, useMyAssignment, useSaveMonthlyTarget,
   useOpenRequestFor, useRequestAction, useScoreQueryState, useRaiseScoreQuery,
   useScoreQueries, useUseAlternate, useTatPolicy, forPeople, currentFy, type QueryPointInput,
@@ -127,6 +128,17 @@ export default function MonthlySubmission() {
     setNotes(Object.fromEntries(data.items.map(i => [i.id, i.self_remarks ?? ''])))
     setRemarks(data.submission.employee_remarks ?? '')
   }, [data])
+
+  // KL automatic KPIs (0349, test logins only): the figure fills the box, which is then locked.
+  const ka = useKaFill(submission?.id).data
+  const kaRefetched = useRef(false)
+  useEffect(() => {
+    if (!ka || !data?.items) return
+    const auto = Object.fromEntries(data.items.flatMap(i => { const v = kaValue(ka, i.id); return v === undefined ? [] : [[i.id, v]] }))
+    if (!Object.keys(auto).length) return
+    setAchieved(prev => ({ ...prev, ...auto }))
+    if (!kaRefetched.current) { kaRefetched.current = true; refetch() }
+  }, [ka, data])
 
   /*
     The manager's core-value ratings, rolled into the 0–100 figure that
@@ -672,12 +684,12 @@ export default function MonthlySubmission() {
                 */}
                 <div>
                   <label className="label text-xs" htmlFor={`ach-${item.id}`}>
-                    Achieved
+                    Achieved{kaValue(ka, item.id) !== undefined && <><span className="ml-1 text-ink-400">·</span> <AutoBadge ka={ka} itemId={item.id} /></>}
                   </label>
                   <OutOfInput
                     id={`ach-${item.id}`}
                     target={targets[item.id] ?? ''}
-                    disabled={!editable}
+                    disabled={!editable || kaValue(ka, item.id) !== undefined}
                     value={achieved[item.id] ?? ''}
                     onChange={v => setAchieved({ ...achieved, [item.id]: v })}
                   />

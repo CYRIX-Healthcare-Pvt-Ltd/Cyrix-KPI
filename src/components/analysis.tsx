@@ -4,7 +4,7 @@ import { ChampionStage } from '@/components/ChampionStage'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import {
-  TrendingUp, TrendingDown, Minus, AlertTriangle, Trophy, Users, Crown,
+  TrendingUp, TrendingDown, Minus, AlertTriangle, Trophy, Users, Crown, ChevronRight,
 } from 'lucide-react'
 import {
   bandFor, isWeak, trendOf, bandScaleGradient, BAND_SCALE, WEAK_THRESHOLD,
@@ -32,6 +32,7 @@ export function ScoreHeader({
   scoreLabel = 'Average',
   children,
   legend,
+  compact = false,
 }: {
   title: string
   subtitle?: string
@@ -40,6 +41,11 @@ export function ScoreHeader({
   children?: ReactNode
   /** Team rank 1 in the month being assessed: the header turns gold (the user, 10 Nov). */
   legend?: { month: string; of: number; team: string; play: boolean } | null
+  /**
+   * One slim band: name and count on the left, the score and its band on the right, no meter (My team, 14 Dec:
+   * Joy sir called the top of it useless, the user asked to shorten it). Same colours as the full one.
+   */
+  compact?: boolean
 }) {
   const band = bandFor(score)
   // The same 1-5 slab the rankings run on, so the hero and a leaderboard
@@ -79,33 +85,37 @@ export function ScoreHeader({
           — one as wide as the widest of them — and every line above the
           score sat indented from the card's left margin while lining up
           with nothing. Left on a phone, right beside the title. */}
-      <div className="relative flex flex-wrap items-end justify-between gap-4 p-6 sm:gap-6 sm:p-7">
+      <div className={compact
+        ? 'relative flex items-center justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5'
+        : 'relative flex flex-wrap items-end justify-between gap-4 p-6 sm:gap-6 sm:p-7'}>
         <div className="min-w-0">
           {/* Rank 1: "Hello," gold and still, the name gold and shining (the user, 10 Nov: "always name is imp"). */}
-          <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">
+          <h1 className={compact ? 'text-xl font-bold tracking-tight sm:text-2xl' : 'text-2xl font-bold tracking-tight sm:text-[28px]'}>
             {/* "Hello," a size under the name for everybody (the user, 10 Nov: "for all hello should be 20 px"). */}
             {typeof title === 'string' && title.includes(', ')
               ? <><span className={clsx('text-xl sm:text-2xl', legend && 'lc-gold-still')}>{title.slice(0, title.indexOf(', ') + 2)}</span><span className={clsx(legend && 'lc-gold-name')}>{title.slice(title.indexOf(', ') + 2)}</span></>
               : <span className={clsx(legend && 'lc-gold-name')}>{title}</span>}
           </h1>
           {subtitle && (
-            <p className="mt-1.5 text-sm text-white/50">{subtitle}</p>
+            <p className={clsx(compact ? 'mt-0.5' : 'mt-1.5', 'text-sm text-white/50')}>{subtitle}</p>
           )}
         </div>
 
         {score !== null && score !== undefined && band ? (
-          <div className="text-left sm:text-right">
-            <p className="text-[11px] font-semibold uppercase tracking-label text-white/40">
+          <div className={compact ? 'shrink-0 text-right' : 'text-left sm:text-right'}>
+            <p className={clsx(compact ? 'text-[10px]' : 'text-[11px]', 'font-semibold uppercase tracking-label text-white/40')}>
               {scoreLabel}
             </p>
             <p
               className={clsx(
-                'mt-1 text-5xl font-bold leading-none tabular-nums sm:text-6xl',
+                compact
+                  ? 'mt-0.5 text-3xl font-bold leading-none tabular-nums sm:text-4xl'
+                  : 'mt-1 text-5xl font-bold leading-none tabular-nums sm:text-6xl',
                 legend ? 'lc-gold-num' : band.onDark.text,
               )}
             >
               {score.toFixed(1)}
-              <span className="ml-1 text-lg font-medium text-white/30">/100</span>
+              <span className={clsx('ml-1 font-medium text-white/30', compact ? 'text-sm' : 'text-lg')}>/100</span>
             </p>
             {/*
               The band, and the 1–5 rating beside it.
@@ -123,7 +133,8 @@ export function ScoreHeader({
             */}
             <span
               className={clsx(
-                'mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-label',
+                compact ? 'mt-1.5' : 'mt-3',
+                'inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-label',
                 legend ? 'lc-gold-chip' : band.onDark.chip,
               )}
             >
@@ -159,11 +170,11 @@ export function ScoreHeader({
             {legend && <LegendLine {...legend} />}
           </div>
         ) : (
-          <div className="text-left sm:text-right">
+          <div className={compact ? 'shrink-0 text-right' : 'text-left sm:text-right'}>
             <p className="text-[11px] font-semibold uppercase tracking-label text-white/40">
               {scoreLabel}
             </p>
-            <p className="mt-1 text-5xl font-bold leading-none text-white/25">—</p>
+            <p className={clsx('font-bold leading-none text-white/25', compact ? 'mt-0.5 text-3xl' : 'mt-1 text-5xl')}>—</p>
             <span className="mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-label text-white/50">
               Not Scored Yet
             </span>
@@ -181,6 +192,7 @@ export function ScoreHeader({
           different. Now the answer is on screen: the bar is bright over
           the part that is earned, and the rest of the scale it is sitting
           on stays visible behind it. */}
+      {!compact && (
       <div className="relative px-6 pb-6 sm:px-7 sm:pb-7">
         <div className="relative h-1.5 overflow-hidden rounded-full bg-white/10">
           {/* The rest of the scale, dimmed — where this score could go. */}
@@ -258,6 +270,7 @@ export function ScoreHeader({
           })}
         </div>
       </div>
+      )}
 
       {children && (
         <div className="relative border-t border-white/10 px-6 py-4 sm:px-7">
@@ -351,6 +364,33 @@ export function ActionRequired({
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * ActionRequired in one slim row, the whole row the press (My team, 14 Dec: "can we short it?").
+ * The same red edge and pulse, so it is still the thing on the screen that wants you.
+ */
+export function ActionBar({ title, body, to, cta }: { title: string; body?: ReactNode; to: string; cta: string }) {
+  return (
+    <Link
+      to={to}
+      className="btn-press group relative flex items-center gap-3 overflow-hidden rounded-xl bg-shade py-3 pl-5 pr-3 text-white sm:gap-4 sm:pr-4"
+    >
+      <span className="absolute inset-y-0 left-0 w-1 bg-cyrixRed-600" />
+      <span className="relative flex h-2.5 w-2.5 shrink-0">
+        <span className="animate-alert-ping absolute inline-flex h-full w-full rounded-full bg-cyrixRed-600" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-cyrixRed-600" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold sm:text-base">{title}</p>
+        {body && <p className="mt-0.5 line-clamp-2 text-xs text-white/60 sm:line-clamp-1 sm:text-sm">{body}</p>}
+      </div>
+      <span className="hidden shrink-0 rounded-lg bg-surface px-4 py-2 text-[11px] font-bold uppercase tracking-label text-ink-950 transition-colors group-hover:bg-cyrixRed-600 group-hover:text-white sm:inline-block">
+        {cta}
+      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-white/50 sm:hidden" aria-hidden />
+    </Link>
   )
 }
 

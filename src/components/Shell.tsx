@@ -1,16 +1,18 @@
 import { useEffect, useRef } from 'react'
+import MeetRing from '@/components/MeetRing'
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   LayoutDashboard, ClipboardList, Users, CheckSquare, CalendarCheck,
   Building2, BarChart3, UserMinus,
   ShieldAlert, Trash2, MessageSquare, LifeBuoy, BellRing,
+  Bot,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { nudgeAdmins } from '@/lib/notifyHr'
 import {
-  usePendingCounts, useRemovalRequests, useAnnualSummary,
-  usePendingRecordRequests, useOpenScoreQueries, useOpenTicketCount, usePushEnabled, currentFy,
+  useManagerInbox, useRemovalRequests, useAnnualSummary,
+  usePendingRecordRequests, useOpenTicketCount, usePushEnabled, currentFy,
 } from '@/lib/queries'
 import { useBaseScore, useScoreTheme } from '@/contexts/ScoreThemeContext'
 import Notifications from './Notifications'
@@ -39,6 +41,7 @@ const NAV_TINT: Record<string, Tone> = {
   '/history':          'green',   // the monthly job, done
   '/team':             'indigo',  // people
   '/approvals':        'green',   // approve — go
+  '/auto-kpi':         'violet',  // the robot
   '/queries':          'amber',   // somebody is waiting
   '/deletions':        'red',     // records removed
   '/admin':            'sky',
@@ -66,7 +69,8 @@ interface NavItem {
 }
 
 /** The pages on the My KPI side of an admin's switch; /admin is the desk side. */
-const MINE_PATHS = ['/my-kpi', '/submission', '/history', '/team', '/approvals', '/queries']
+const MINE_PATHS = ['/my-kpi', '/submission', '/history', '/team', '/approvals', '/queries', '/auto-kpi']
+const AUTO_KPI_TEST = ['E6666', 'E7777', 'E8888', 'E9999']
 
 export default function Shell() {
   const { employee, isManager, isHrAdmin, isSwAdmin, isItAdmin, desks, signOut } = useAuth()
@@ -90,14 +94,13 @@ export default function Shell() {
   }, [pathname, navType])
   const fy = currentFy()
 
-  const { data: counts } = usePendingCounts(
-    isManager ? employee?.id : undefined, fy,
-  )
+  // Everything waiting for a manager, counted once for the Approvals tab (Joy sir, 14 Dec).
+  const { data: inbox } = useManagerInbox(isManager ? employee?.id : undefined, fy)
   const { data: removals } = useRemovalRequests('pending')
   // HR's Notify tab goes while SW Admin has device notifications off (0161).
   const { data: pushOn = true } = usePushEnabled(isHrAdmin)
-  const { data: recordRequests } = usePendingRecordRequests(isManager || isHrAdmin)
-  const { data: openQueries } = useOpenScoreQueries(isManager && !isHrAdmin, employee?.id)
+  // HR's own Records tab. A manager's requests are in Approvals.
+  const { data: recordRequests } = usePendingRecordRequests(isHrAdmin)
   const { data: hrTickets } = useOpenTicketCount('hr', isHrAdmin)
 
   // Set here rather than on the dashboard so the tint survives navigation —
@@ -119,14 +122,6 @@ export default function Shell() {
   const records: NavItem = {
     to: '/deletions', label: 'Records', icon: Trash2,
     badge: recordRequests ?? 0,
-    queue: true,
-  }
-
-  // A queue like the others: it appears when somebody has asked
-  // something, and takes its slot back when nobody has.
-  const queries: NavItem = {
-    to: '/queries', label: 'Queries', icon: MessageSquare,
-    badge: openQueries ?? 0,
     queue: true,
   }
 
@@ -157,15 +152,18 @@ export default function Shell() {
     // for this ("You cannot start monthly assessments until…"), and a
     // calendar tick says months rather than archive.
     { to: '/history', label: 'Assessments', icon: CalendarCheck },
+    /*
+      One fixed Approvals tab for everything waiting (Joy sir, 14 Dec: "any approval comes, a new tab").
+      Months to score, KPIs to approve, record requests and questions used to arrive as tabs of their own
+      that came and went — Records with a bin on it among them. Now they are rows on this one page, and
+      its red count is all of them. Nothing here comes and goes.
+    */
     ...(isManager
       ? [
-          { to: '/team', label: 'My Team', icon: Users, badge: counts?.scoring ?? 0 },
-          {
-            to: '/approvals', label: 'Approvals', icon: CheckSquare,
-            badge: counts?.approvals ?? 0, queue: true,
-          },
-          queries,
-          records,
+          { to: '/team', label: 'My Team', icon: Users },
+          { to: '/approvals', label: 'Approvals', icon: CheckSquare, badge: inbox?.total ?? 0 },
+          // KL automatic KPIs: test logins only for now (the user, 16 Dec).
+          ...(AUTO_KPI_TEST.includes((employee?.ecode ?? '').toUpperCase()) ? [{ to: '/auto-kpi', label: 'Auto KPIs', icon: Bot }] : []),
         ]
       : []),
   ]
@@ -272,6 +270,7 @@ export default function Shell() {
           Without this the team average reached the nav.
         */}
         <div style={scopeStyle}>
+          <MeetRing ecode={employee?.ecode} name={employee?.full_name} />
           <Outlet />
         </div>
       </AppFrame>

@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Search, ShieldAlert, ShieldCheck, KeyRound, Download, RotateCcw, Eraser,
-  LayoutGrid, Timer, QrCode, Activity, Upload, X, Check, LifeBuoy, BarChart3, PieChart, Wrench, Stethoscope, Headset,
+  LayoutGrid, Timer, Activity, Upload, X, Check, LifeBuoy, BarChart3, PieChart, Wrench, Stethoscope, Headset,
   Image as ImageIcon, Gauge, Navigation, BellRing, Newspaper, ChevronDown, Building2,
 } from 'lucide-react'
 import SendNotification from './SendNotification'
@@ -11,6 +11,8 @@ import DigestAdmin from './DigestAdmin'
 import AdminsTab from './AdminsTab'
 import PlatformAdmin from './PlatformAdmin'
 import ModuleSummary from './ModuleSummary'
+import CyrMap from './CyrMap'
+import AutoKpi from '@/pages/AutoKpi'
 import CalAdmin from './CalAdmin'
 import { SortHeader } from '@/components/ui'
 import { ReviveLabAccess } from '@/pages/admin/ReviveLabAccess'
@@ -24,12 +26,9 @@ import { WorkplaceAdmin } from '@/pages/admin/WorkplaceAdmin'
 import MissingLogins from '@/components/MissingLogins'
 import { supabase, friendlyError } from '@/lib/supabase'
 import { exportOrgStatus, exportSheets } from '@/lib/export'
-import { readSheet, pick, downloadTemplate } from '@/lib/sheet'
+import { readSheet, downloadTemplate } from '@/lib/sheet'
 import { describeModuleChange, moduleTemplateRows, readModuleRow, type ModuleChange } from '@/lib/moduleSheet'
-import { SPARE_ROLES, ADMIN_HINT, normaliseRole, saysAdmin, type SpareRole } from '@/lib/spareRoles'
-import SpareFields from './SpareFields'
 import SupportDeskQueue from '@/components/SupportDeskQueue'
-import SpareWarehouses from './SpareWarehouses'
 import {
   useAppModules, useModuleGrants, useSetModuleAccess, useOpenTicketCount, useAccountTypes,
 } from '@/lib/queries'
@@ -128,8 +127,8 @@ function LoginsTab() {
     },
   })
   const { data: modules } = useAppModules()
-  // "KPI, Spare Mapping, BEMMP Dashboard, Pulse, Revive Lab" — whatever the modules are now.
-  const moduleNames = (modules ?? []).map(m => m.name).join(', ') || 'KPI, Spare Mapping, BEMMP Dashboard, Pulse, Revive Lab'
+  // "KPI, BEMMP Dashboard, Pulse, Revive Lab" — whatever the modules are now.
+  const moduleNames = (modules ?? []).map(m => m.name).join(', ') || 'KPI, BEMMP Dashboard, Pulse, Revive Lab'
   const { data: grants } = useModuleGrants(true)
   const setModule = useSetModuleAccess()
   // Whose modules are being chosen in the pop-up (the user, 15 Oct: the chips made every row tall).
@@ -762,28 +761,6 @@ function LoginsTab() {
 }
 
 
-/* ---------------------------------------------------------------------
- * Spare Mapping
- *
- * Spare's roster lives in this database now, so who administers Spare is
- * answerable from here rather than from inside Spare's own admin screens.
- * Only the role is editable: name and employee code come from the HR
- * record and the database refuses to change them from this side, which is
- * what makes the employee list the master rather than one copy of three.
- * ------------------------------------------------------------------- */
-interface SpareProfile {
-  id: string
-  ecode: string
-  full_name: string
-  role: SpareRole
-  /** Administering is something people also do — see migration 0069. */
-  is_spare_admin: boolean
-  active: boolean
-}
-
-// SPARE_ROLES and normaliseRole live in lib/spareRoles: the aliases are
-// the part that can be wrong without anybody noticing, so they are tested.
-
 /**
  * One employee code per row, and whatever that sheet is assigning.
  *
@@ -961,13 +938,6 @@ export function BulkAssign<T>({
 }
 
 /**
- * Spare's two administrative jobs, side by side.
- *
- * Who may do what, and what an engineer is asked for when tagging. They
- * are different questions with different answers, and stacking both onto
- * one scrolling page meant the fields sat below a table of 1,148 rows.
- */
-/**
  * KPI setup, in two halves.
  *
  * Timing is when the year opens and closes; bulk assignment is who gets
@@ -976,7 +946,10 @@ export function BulkAssign<T>({
  * not come for.
  */
 function KpiTab() {
-  const [view, setView] = useState<'timing' | 'bulk' | 'edit' | 'report'>('timing')
+  // CYR IDs: test logins only for now (the user, 15 Dec).
+  const { employee, isSwAdmin } = useAuth()
+  const isTest = isSwAdmin || ['E6666', 'E7777', 'E8888', 'E9999'].includes((employee?.ecode ?? '').toUpperCase())
+  const [view, setView] = useState<'timing' | 'bulk' | 'edit' | 'report' | 'cyr' | 'auto'>('timing')
 
   return (
     <div className="space-y-5">
@@ -988,6 +961,8 @@ function KpiTab() {
           { key: 'edit' as const, label: 'Edit a KPI' },
           // The KPI report, as HR has it under Reports (the user, 19 Oct; 0216 lets SW Admin read every KPI).
           { key: 'report' as const, label: 'KPI report' },
+          // KL engineers' CYR ID → E-code, for the automatic KPIs (the user, 15 Dec).
+          ...(isTest ? [{ key: 'cyr' as const, label: 'CYR IDs' }, { key: 'auto' as const, label: 'Auto KPIs' }] : []),
         ]).map(t => (
           <button
             key={t.key}
@@ -1003,279 +978,7 @@ function KpiTab() {
         ))}
       </div>
 
-      {view === 'timing' ? <KpiTiming /> : view === 'bulk' ? <BulkKpi /> : view === 'edit' ? <KpiEdit /> : <KpiReport />}
-    </div>
-  )
-}
-
-function SpareTab() {
-  const [view, setView] = useState<'roles' | 'warehouses' | 'fields'>('roles')
-
-  return (
-    <div className="space-y-5">
-      <div className="flex gap-1 rounded-lg bg-ink-100 p-1 sm:w-fit">
-        {([
-          { key: 'roles' as const, label: 'Roles' },
-          // Between the two on purpose: a warehouse is the one thing the
-          // tag form will not go without, so it is set up before the
-          // fields that are optional by comparison.
-          { key: 'warehouses' as const, label: 'Warehouses' },
-          { key: 'fields' as const, label: 'Custom fields' },
-        ]).map(t => (
-          <button
-            key={t.key}
-            onClick={() => setView(t.key)}
-            aria-current={view === t.key ? 'page' : undefined}
-            className={clsx(
-              'flex-1 whitespace-nowrap rounded-md px-2 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-4',
-              view === t.key ? 'bg-surface text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-900',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {view === 'roles' ? <SpareRolesView /> : view === 'warehouses' ? <SpareWarehouses /> : <SpareFields />}
-    </div>
-  )
-}
-
-function SpareRolesView() {
-  const qc = useQueryClient()
-  const [search, setSearch] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [importing, setImporting] = useState(false)
-  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | SpareRole>('all')
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['spare_profiles'],
-    queryFn: async () => {
-      // Paged for the same reason the login list is: PostgREST stops at
-      // 1,000 rows and there is a profile for every employee with a login.
-      const all: SpareProfile[] = []
-      for (let from = 0; ; from += 1000) {
-        const page = await supabase
-          .from('profiles')
-          .select('id, ecode, full_name, role, is_spare_admin, active')
-          .order('ecode')
-          .range(from, from + 999)
-        if (page.error) throw page.error
-        const rows = (page.data ?? []) as SpareProfile[]
-        all.push(...rows)
-        if (rows.length < 1000) return all
-      }
-    },
-  })
-
-  /** One mutation for both, because they are one row and one round trip. */
-  const setAccess = useMutation({
-    mutationFn: async (
-      { id, ...patch }: { id: string; role?: SpareRole; is_spare_admin?: boolean },
-    ) => {
-      const { error } = await supabase.from('profiles').update(patch).eq('id', id)
-      if (error) throw error
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['spare_profiles'] }),
-    onError: (e) => setError(friendlyError(e)),
-  })
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    let rows = data ?? []
-    // "admin" is its own filter rather than a fourth role, matching the
-    // shape of the thing: it is a flag somebody also holds, so asking
-    // "who are the admins" is a different question from "who are the
-    // managers", and both have answers.
-    if (roleFilter === 'admin') rows = rows.filter(r => r.is_spare_admin)
-    else if (roleFilter !== 'all') rows = rows.filter(r => r.role === roleFilter)
-    if (!q) return rows
-    return rows.filter(r =>
-      r.ecode.toLowerCase().includes(q) || r.full_name.toLowerCase().includes(q))
-  }, [data, search, roleFilter])
-
-  /** How many hold each, so the filter says what it will show. */
-  const counts = useMemo(() => {
-    const rows = data ?? []
-    return {
-      all: rows.length,
-      admin: rows.filter(r => r.is_spare_admin).length,
-      ...Object.fromEntries(
-        SPARE_ROLES.map(r => [r.value, rows.filter(p => p.role === r.value).length]),
-      ),
-    } as Record<string, number>
-  }, [data])
-
-  if (isLoading) return <PageLoader />
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-ink-900">Spare Mapping roles</h2>
-          <p className="mt-0.5 text-sm text-ink-500">
-            {filtered.length} of {data?.length ?? 0} people
-          </p>
-        </div>
-        {!importing && (
-          <button onClick={() => setImporting(true)} className="btn-secondary shrink-0">
-            <Upload className="h-4 w-4" /> Bulk assign roles
-          </button>
-        )}
-      </div>
-
-      {importing && (
-        <BulkAssign<{ role: SpareRole; admin: boolean }>
-          title="Assign roles from a sheet"
-          help={
-            <>
-              The employee code, the role — Engineer, Project manager or
-              Purchase — and whether they also administer Spare. Say that in
-              an Admin column, or just add "Admin" to the role cell.
-            </>
-          }
-          templateName="Cyrix-spare-roles-template.xlsx"
-          templateHeaders={['Employee Code', 'Role', 'Admin']}
-          templateExamples={[
-            { 'Employee Code': 'CT655', Role: 'Engineer', Admin: '' },
-            { 'Employee Code': 'CT656', Role: 'Project manager', Admin: 'Yes' },
-            { 'Employee Code': 'CT661', Role: 'Purchase', Admin: '' },
-          ]}
-          parseRow={row => {
-            const ecode = pick(row, 'employee_code', 'ecode', 'employee code', 'code', 'emp code')
-            const raw = pick(row, 'role', 'spare role', 'role in spare', 'access')
-            if (!raw) return { ecode, problem: 'no role' }
-            const role = normaliseRole(raw)
-            if (!role) return { ecode, problem: `unknown role "${raw}"` }
-            // Either column says it. "Project manager, Admin" in one cell
-            // is how people write it when there is no Admin column.
-            const adminCell = pick(row, 'admin', 'is admin', 'spare admin', 'administrator')
-            return { ecode, value: { role, admin: saysAdmin(adminCell) || saysAdmin(raw) } }
-          }}
-          describe={v =>
-            `${SPARE_ROLES.find(r => r.value === v.role)?.label ?? v.role}${v.admin ? ' + admin' : ''}`}
-          apply={async assignments => {
-            // Matched on the code that is already loaded rather than a
-            // query per row: this list is the whole roster and is in
-            // memory, so a thousand-row sheet costs one round trip.
-            const byEcode = new Map((data ?? []).map(p => [p.ecode.toUpperCase(), p]))
-            const missing: string[] = []
-            const updates = new Map<string, { role: SpareRole; is_spare_admin: boolean }>()
-            for (const a of assignments) {
-              const person = byEcode.get(a.ecode.toUpperCase())
-              if (!person) { missing.push(a.ecode); continue }
-              // Last row wins if a code appears twice, and a row asking
-              // for what somebody already has is not a write.
-              if (person.role === a.value.role && person.is_spare_admin === a.value.admin) continue
-              updates.set(person.id, { role: a.value.role, is_spare_admin: a.value.admin })
-            }
-            for (const [id, patch] of updates) {
-              const { error: e } = await supabase.from('profiles').update(patch).eq('id', id)
-              if (e) throw new Error(friendlyError(e))
-            }
-            await qc.invalidateQueries({ queryKey: ['spare_profiles'] })
-            return { changed: updates.size, missing }
-          }}
-          onClose={() => setImporting(false)}
-        />
-      )}
-
-
-      {error && <Alert kind="error">{error}</Alert>}
-
-      <div className="sm:flex sm:items-center sm:gap-3">
-        <div className="relative sm:flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-          <input
-            className="input pl-9"
-            placeholder="Search by name or employee code"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-        {/* Counted, so the filter answers the question before it is used:
-            "how many admins are there" is usually the whole reason
-            somebody came looking. */}
-        <select
-          className="input mt-3 sm:mt-0 sm:w-56"
-          value={roleFilter}
-          onChange={e => setRoleFilter(e.target.value as typeof roleFilter)}
-          aria-label="Filter by role"
-        >
-          <option value="all">Everyone ({counts.all})</option>
-          {SPARE_ROLES.map(r => (
-            <option key={r.value} value={r.value}>{r.label} ({counts[r.value] ?? 0})</option>
-          ))}
-          <option value="admin">Admins ({counts.admin})</option>
-        </select>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl border border-ink-200">
-        <table className="w-full text-sm">
-          <thead className="bg-ink-50 text-left text-xs uppercase tracking-label text-ink-400">
-            <tr>
-              <th className="px-3 py-2.5">Employee</th>
-              <th className="px-3 py-2.5">Role in Spare</th>
-              <th className="px-3 py-2.5">Also admin</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-ink-100">
-            {filtered.slice(0, 200).map(r => (
-              <tr key={r.id} className={clsx(!r.active && 'opacity-50')}>
-                <td className="px-3 py-2.5">
-                  <span className="font-medium text-ink-900">{r.full_name}</span>
-                  <span className="ml-2 text-ink-400">{r.ecode}</span>
-                  {!r.active && <span className="ml-2 badge bg-ink-100 text-ink-500">Inactive</span>}
-                </td>
-                {/* One of three. A job, and everybody has exactly one. */}
-                <td className="px-3 py-2.5">
-                  <div className="flex flex-wrap gap-1.5">
-                    {SPARE_ROLES.map(role => (
-                      <button
-                        key={role.value}
-                        title={role.hint}
-                        aria-pressed={r.role === role.value}
-                        disabled={setAccess.isPending}
-                        onClick={() => setAccess.mutate({ id: r.id, role: role.value })}
-                        className={clsx(
-                          'badge cursor-pointer transition-colors disabled:opacity-50',
-                          r.role === role.value
-                            ? 'bg-ink-900 text-onInk hover:bg-cyrixRed-700 hover:text-white'
-                            : 'bg-ink-100 text-ink-400 hover:bg-ink-200',
-                        )}
-                      >
-                        {role.label}
-                      </button>
-                    ))}
-                  </div>
-                </td>
-                {/* Separate, because it is not one of them. A manager who
-                    maintains the custom fields is both, and the old
-                    four-way choice made granting the keys take the job
-                    away. */}
-                <td className="px-3 py-2.5">
-                  <label className="inline-flex cursor-pointer items-center gap-2" title={ADMIN_HINT}>
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-[color:var(--score-accent)]"
-                      checked={r.is_spare_admin}
-                      disabled={setAccess.isPending}
-                      onChange={e => setAccess.mutate({ id: r.id, is_spare_admin: e.target.checked })}
-                    />
-                    <span className="text-xs text-ink-500">Admin</span>
-                  </label>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {filtered.length > 200 && (
-        <p className="text-sm text-ink-500">
-          Showing the first 200. Search to narrow it down.
-        </p>
-      )}
+      {view === 'timing' ? <KpiTiming /> : view === 'bulk' ? <BulkKpi /> : view === 'edit' ? <KpiEdit /> : view === 'cyr' ? <CyrMap /> : view === 'auto' ? <AutoKpi /> : <KpiReport />}
     </div>
   )
 }
@@ -2755,7 +2458,6 @@ const ADMIN_TABS = [
   // The portal home (app.cyrix.in): the Rank 1s bar on or off (the user, 10 Nov, 0277).
   { id: 'platform', label: 'Platform', short: 'Platform', icon: LayoutGrid, render: () => <PlatformAdmin /> },
   { id: 'kpi', label: 'KPI', short: 'KPI', icon: Timer, render: () => <KpiTab /> },
-  { id: 'spare', label: 'Spare Mapping', short: 'Spare', icon: QrCode, render: () => <SpareTab /> },
   { id: 'bemmp', label: 'BEMMP', short: 'BEMMP', icon: Activity, render: () => <BemmpTab /> },
   // Who works in Revive Lab, in which TRCs, doing what — the same table
   // the module's own admins edit from inside it.
@@ -2995,7 +2697,7 @@ function PhoneSections({ tabs, tab, counts, onPick }: {
 
 /** Each section's colour: the portal tile's for a module (Platform index.css), its own for the rest (the user, 13 Nov). */
 const TINT: Record<string, string> = {
-  logins: '225 29 72', admins: '2 132 199', summary: '5 150 105', platform: '71 85 105', kpi: '217 119 6', spare: '147 51 234',
+  logins: '225 29 72', admins: '2 132 199', summary: '5 150 105', platform: '71 85 105', kpi: '217 119 6',
   bemmp: '13 148 136', revive: '37 99 235', 'digest-history': '124 58 237', digest: '124 58 237', cyra: '220 38 38',
   pulse: '8 145 178', travel: '219 39 119', workplace: '161 98 7', notify: '234 88 12', support: '79 70 229',
 }
