@@ -296,6 +296,9 @@ Deno.serve(async req => {
     // te_claims.employee_id is the employee's id; profiles was keyed by sign-in id, so this never found the owner.
     const { data: owner } = claim ? await admin.from('employees').select('ecode').eq('id', claim.employee_id).maybeSingle() : { data: null }
     open = !!allowed && TEST.has(String(owner?.ecode ?? '').toUpperCase())
+    // A ticket pressed on a claim (the user, 16 Dec: "on ticket details, we need a pop up"): anybody who can see the
+    // claim (its engineer, approvers, the Travel Desk, Finance, SW Admin) may open its tickets.
+    if (!open && (asked as { view?: unknown }).view === true) { const { data: sees } = await db.rpc('te_can_see', { p_claim: asked.claim }); open = sees === true }
   }
   if (!open) return json({ error: 'Ticket lookup is not open for you yet' }, 403)
 
