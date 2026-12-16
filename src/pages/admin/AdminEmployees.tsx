@@ -544,6 +544,8 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
         work_email: pick(r, 'email', 'work email'),
         // Date of birth (0338; the user, 12 Dec): kept apart from the record, only the day ever shown.
         dob: pick(r, 'date_of_birth', 'dob', 'date of birth', 'birth date'),
+        // Date of joining (0353; the user, 16 Dec): optional, for work anniversaries and the new-joiner welcome.
+        doj: pick(r, 'date_of_joining', 'doj', 'date of joining', 'joining date', 'joined on'),
       })).filter(r => r.ecode && r.full_name)
 
       if (parsed.length === 0) {
@@ -563,6 +565,12 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
       if (badDob.length) {
         setRows(null)
         setError(`DOB not a date on ${badDob.slice(0, 5).join(', ')}${badDob.length > 5 ? ` and ${badDob.length - 5} more` : ''}.`)
+        return
+      }
+      const badDoj = parsed.filter(r => r.doj && !dojIso(r.doj)).map(r => `row ${r.row} (${r.ecode})`)
+      if (badDoj.length) {
+        setRows(null)
+        setError(`Date of joining not a date on ${badDoj.slice(0, 5).join(', ')}${badDoj.length > 5 ? ` and ${badDoj.length - 5} more` : ''}.`)
         return
       }
       /*
@@ -749,6 +757,12 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
       if (dobs.length) {
         const { error: dobErr } = await supabase.rpc('set_employee_dobs', { p_rows: dobs })
         if (dobErr) throw new Error(friendlyError(dobErr))
+      }
+      // Dates of joining (0353): optional; a blank leaves the person's date as it was.
+      const dojs = rows.filter(r => r.doj && dojIso(r.doj)).map(r => ({ ecode: r.ecode.toUpperCase(), doj: dojIso(r.doj) }))
+      if (dojs.length) {
+        const { error: dojErr } = await supabase.rpc('set_employee_dojs', { p_rows: dojs })
+        if (dojErr) throw new Error(friendlyError(dojErr))
       }
 
       /*
@@ -985,7 +999,7 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
           <p className="text-sm text-ink-600">
             Start from the template, or upload your own Excel or CSV. Column headers are
             matched loosely — recognised names include Employee_Code, Employee_Name,
-            Designation, Department, Function, ReportingManager_Code, Email and Date_of_Birth.
+            Designation, Department, Function, ReportingManager_Code, Email, Date_of_Birth and Date_of_Joining (optional).
           </p>
           <div className="flex flex-wrap gap-2">
             {/*
@@ -1002,19 +1016,21 @@ function BulkImport({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
               onClick={() => downloadTemplate(
                 'cyrix-employees-template.xlsx',
                 ['Employee_Code', 'Employee_Name', 'Designation', 'Department',
-                 'Function', 'ReportingManager_Code', 'Email', 'Date_of_Birth'],
+                 'Function', 'ReportingManager_Code', 'Email', 'Date_of_Birth', 'Date_of_Joining'],
                 [
                   {
                     Employee_Code: 'E8888', Employee_Name: 'Kevin - Test',
                     Designation: 'MIS', Department: 'AI', Function: 'Care 360',
                     ReportingManager_Code: 'E9999', Email: 'kevin.test@cyrix.in',
                     Date_of_Birth: '15-08-1995',
+                    Date_of_Joining: '01-06-2021',
                   },
                   {
                     Employee_Code: 'E9999', Employee_Name: 'Saranya - Test',
                     Designation: 'Manager', Department: 'AI', Function: 'Care 360',
                     ReportingManager_Code: 'E2', Email: 'saranya.test@cyrix.in',
                     Date_of_Birth: '26-01-1990',
+                    Date_of_Joining: '10-01-2018',
                   },
                 ],
               )}
@@ -1087,6 +1103,17 @@ function Field({
  * read day first (15-08-1995, 15/08/1995, 15.08.1995) or year first (1995-08-15). Before today and after 1930 only.
  */
 function dobIso(v: string): string | null {
+  const iso = sheetDate(v)
+  return iso && iso >= '1930-01-01' && iso < new Date().toISOString().slice(0, 10) ? iso : null
+}
+
+/** A date of joining as yyyy-mm-dd, or null: read like a date of birth, from 1970 to 90 days ahead (offers already made). */
+function dojIso(v: string): string | null {
+  const iso = sheetDate(v)
+  return iso && iso >= '1970-01-01' && iso <= new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10) ? iso : null
+}
+
+function sheetDate(v: string): string | null {
   const t = v.trim()
   let y = 0, m = 0, d = 0
   if (/^\d+(\.\d+)?$/.test(t) && Number(t) > 9000 && Number(t) < 80000) {
@@ -1100,6 +1127,5 @@ function dobIso(v: string): string | null {
   }
   const at = new Date(Date.UTC(y, m - 1, d))
   if (at.getUTCFullYear() !== y || at.getUTCMonth() !== m - 1 || at.getUTCDate() !== d) return null
-  const iso = at.toISOString().slice(0, 10)
-  return iso >= '1930-01-01' && iso < new Date().toISOString().slice(0, 10) ? iso : null
+  return at.toISOString().slice(0, 10)
 }
