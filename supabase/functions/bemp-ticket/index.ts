@@ -93,14 +93,14 @@ async function signIn(): Promise<string> {
 }
 
 interface Row { [k: string]: unknown }
-async function search(cookie: string, ticket: string): Promise<Row[] | null> {
-  const res = await call(AP + '/controller/penalty_reload_ticket_master.php', {
+async function search(cookie: string, ticket: string, base = AP, offset = 0, rows = 100): Promise<Row[] | null> {
+  const res = await call(base + '/controller/penalty_reload_ticket_master.php', {
     method: 'POST',
-    headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Cookie: cookie, Referer: AP + '/crm/ticket_master_report.php' },
+    headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Cookie: cookie, Referer: base + '/crm/ticket_master_report.php' },
     body: new URLSearchParams({
-      ticket_search_type: 'ticket', ticket_wise: ticket, date_wise: '', contract_status_wise: '', ticket_remark_wise: '',
+      ticket_search_type: ticket ? 'ticket' : '', ticket_wise: ticket, date_wise: '', contract_status_wise: '', ticket_remark_wise: '',
       date_from_wise: '', date_to_wise: '', ticket_search_status: '', days_wise: '', TicketIndent: '',
-      reload_ticket_master: '50', row: '100', offset: '0', extend_data: '0',
+      reload_ticket_master: '50', row: String(rows), offset: String(offset), extend_data: '0',
     }),
   })
   const text = await res.text()
@@ -108,6 +108,41 @@ async function search(cookie: string, ticket: string): Promise<Row[] | null> {
 }
 
 const s = (v: unknown) => (typeof v === 'string' && v.trim() && !/^0000-00-00/.test(v) ? v.trim() : typeof v === 'number' ? String(v) : null)
+
+/* ------------------------------------------------------------------ KL (cyrixbemp.com) -- */
+// 16 Dec: the user chose to sign in with Purchase Hub's whitelisted KL login (secrets BEMP_KL_USERNAME / _PASSWORD,
+// entered by the user). One sign-in, kept while warm; an OTP page or a refusal stops here and is never retried in a loop.
+const KL = 'https://cyrixbemp.com'
+let klSession: string | null = null
+let klStopUntil = 0 // after an OTP page or a refusal: no sign-in again for 30 minutes, so the login is never locked
+async function klCookie(fresh = false): Promise<string> {
+  if (klSession && !fresh) return klSession
+  if (Date.now() < klStopUntil) throw new Error('Ticket look-up for KL needs attention, try again later')
+  const r = await klSignIn()
+  if (!r.cookie) { klStopUntil = Date.now() + 30 * 60_000; console.error('bemp-ticket KL sign-in:', r.state, r.note); throw new Error('Ticket look-up for KL needs attention, try again later') }
+  return (klSession = r.cookie)
+}
+async function klSignIn(): Promise<{ cookie: string | null; state: string; note?: string }> {
+  const user = Deno.env.get('BEMP_KL_USERNAME'), pass = Deno.env.get('BEMP_KL_PASSWORD')
+  if (!user || !pass) return { cookie: null, state: 'not_set' }
+  const jar = new Map<string, string>()
+  const first = await call(KL + '/', { headers: { 'User-Agent': UA } })
+  keep(jar, first); const firstPage = await first.text()
+  const fields = [...firstPage.matchAll(/<input[^>]*name=["']([^"']+)["']/gi)].map(m => m[1])
+  const res = await call(KL + '/index.php', {
+    method: 'POST', redirect: 'manual',
+    headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded', Cookie: header(jar), Referer: KL + '/' },
+    body: new URLSearchParams({ username: user, password: pass, login: 'Login' }),
+  })
+  keep(jar, res)
+  const where = res.headers.get('location') ?? ''
+  const page = await res.text()
+  const said = page.match(/alert\(\s*["']([^"']{3,120})["']/)?.[1]
+  const note = `status ${res.status}; to ${where.replace(/[?#].*/, '') || '-'}; form ${fields.join(',')}${said ? '; said ' + said : ''}`
+  if (/otp/i.test(where) || /name=["']otp/i.test(page)) return { cookie: null, state: 'otp', note }
+  if (/dashboard/i.test(where) || /dashboard/i.test(page.slice(0, 4000))) return { cookie: header(jar), state: 'signed_in', note }
+  return { cookie: null, state: 'refused', note }
+}
 
 /* ------------------------------------------------------------------ FieldPro (private BEMMP) -- */
 
@@ -212,7 +247,26 @@ Deno.serve(async req => {
   const { data: me } = service ? { data: null } : await db.auth.getUser()
   if (!service && !me?.user) return json({ error: 'Sign in first' }, 401)
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
-  const asked = await req.json().catch(() => ({})) as { ticket?: unknown; claim?: unknown; from?: unknown }
+  const asked = await req.json().catch(() => ({})) as { ticket?: unknown; claim?: unknown; from?: unknown; action?: unknown }
+  // KL sign-in check, service key only (16 Dec): says whether the KL login reaches the dashboard or asks an OTP.
+  if (service && asked.action === 'kl_check') {
+    try { const r = await klSignIn(); klSession = r.cookie; return json({ state: r.state, note: r.note }) }
+    catch (e) { return json({ state: 'error', note: (e as Error).message }, 502) }
+  }
+  // KL read-only look (service key only, 16 Dec, to find the ticket and PM report addresses): GET any KL page, or POST
+  // a form only to a controller "reload"/"report" address (those only read). Never anything that saves.
+  if (service && asked.action === 'kl_look') {
+    const path = String((asked as { path?: unknown }).path ?? '/')
+    const form = (asked as { form?: Record<string, string> }).form
+    if (!path.startsWith('/') || (form && !/^\/controller\/[a-z0-9_]*(reload|report|fetch|get|list)[a-z0-9_]*\.php$/i.test(path))) return json({ error: 'not allowed' }, 400)
+    if (!klSession) { const r = await klSignIn(); klSession = r.cookie; if (!klSession) return json({ state: r.state, note: r.note }) }
+    const res = await call(KL + path, form
+      ? { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Cookie: klSession, Referer: KL + '/dashboard/coordinator_dashboard.php' }, body: new URLSearchParams(form) }
+      : { headers: { 'User-Agent': UA, Cookie: klSession, Referer: KL + '/dashboard/coordinator_dashboard.php' }, redirect: 'manual' })
+    const text = await res.text()
+    const from = Number((asked as { from?: unknown }).from ?? 0) || 0
+    return json({ status: res.status, to: res.headers.get('location'), length: text.length, text: text.slice(from, from + 20000) })
+  }
   // BEMMP's spare request (BEMMP 0068; the user, 19 Nov): anybody raising requests on the quotation tracker, Care 360
   // tickets only, no picture.
   if (!service && asked.from === 'quotation') {
@@ -247,14 +301,24 @@ Deno.serve(async req => {
 
   const ticket = String(asked.ticket ?? '').trim().toUpperCase()
   if (/^PMPT_\d{3,}$/.test(ticket)) return await pvtLookup(ticket)
-  if (!/^AP\d+$/.test(ticket)) return json({ error: /^\d+$/.test(ticket) ? 'KL tickets are not connected yet' : 'Not a ticket ID' }, 400)
+  const kl = /^\d{5,7}$/.test(ticket) // KL's tickets are plain numbers (16 Dec)
+  if (!kl && !/^AP\d+$/.test(ticket)) return json({ error: 'Not a ticket ID' }, 400)
+  const base = kl ? KL : AP
 
   let rows: Row[] | null = null
+  let cookie = ''
   try {
-    if (session) rows = await search(session, ticket)
-    if (rows === null) { session = await signIn(); rows = await search(session, ticket) }
-  } catch (e) { session = null; return json({ error: told(e) }, 502) }
-  if (rows === null) { session = null; return json({ error: 'Ticket look-up did not answer, try again' }, 502) }
+    if (kl) {
+      cookie = await klCookie(); rows = await search(cookie, ticket, KL)
+      if (rows === null) { cookie = await klCookie(true); rows = await search(cookie, ticket, KL) }
+      if (rows === null) klSession = null
+    } else {
+      if (session) rows = await search(session, ticket)
+      if (rows === null) { session = await signIn(); rows = await search(session, ticket) }
+      cookie = session ?? ''
+    }
+  } catch (e) { if (!kl) session = null; return json({ error: told(e) }, 502) }
+  if (rows === null) { if (!kl) session = null; return json({ error: 'Ticket look-up did not answer, try again' }, 502) }
 
   const row = rows.find(r => String(r.ticket_id ?? '').toUpperCase() === ticket)
   if (!row) return json({ error: `Ticket ${ticket} not found` }, 404)
@@ -264,7 +328,7 @@ Deno.serve(async req => {
   const shot = s(row.screenshot)
   if (shot && /^[\w.-]+$/.test(shot)) {
     // The image folder refuses a request that does not come from BEMP's own report page.
-    const res = await call(`${AP}/crm/tikcet_sr_image/${shot}`, { headers: { 'User-Agent': UA, Cookie: session ?? '', Referer: AP + '/crm/ticket_master_report.php', Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' } })
+    const res = await call(`${base}/crm/tikcet_sr_image/${shot}`, { headers: { 'User-Agent': UA, Cookie: cookie, Referer: base + '/crm/ticket_master_report.php', Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' } })
     const type = res.headers.get('content-type') ?? ''
     if (res.ok && /^image\//.test(type)) {
       const bytes = new Uint8Array(await res.arrayBuffer())
