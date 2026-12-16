@@ -830,7 +830,7 @@ export function useKaFill(submissionId: string | undefined) {
     },
   })
 }
-export type KaFill = { figures: Record<string, number | null>; items: Record<string, string> }
+export type KaFill = { figures: Record<string, number | string | string[] | null>; items: Record<string, string> }
 export const kaValue = (ka: KaFill | undefined, itemId: string) => {
   const src = ka?.items?.[itemId]
   if (!src) return undefined

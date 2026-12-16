@@ -6,6 +6,7 @@ import {
   LayoutDashboard, ClipboardList, Users, CheckSquare, CalendarCheck,
   Building2, BarChart3, UserMinus,
   ShieldAlert, Trash2, MessageSquare, LifeBuoy, BellRing,
+  Bot,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { nudgeAdmins } from '@/lib/notifyHr'
@@ -40,6 +41,7 @@ const NAV_TINT: Record<string, Tone> = {
   '/history':          'green',   // the monthly job, done
   '/team':             'indigo',  // people
   '/approvals':        'green',   // approve — go
+  '/auto-kpi':         'violet',  // the robot
   '/queries':          'amber',   // somebody is waiting
   '/deletions':        'red',     // records removed
   '/admin':            'sky',
@@ -67,7 +69,8 @@ interface NavItem {
 }
 
 /** The pages on the My KPI side of an admin's switch; /admin is the desk side. */
-const MINE_PATHS = ['/my-kpi', '/submission', '/history', '/team', '/approvals', '/queries']
+const MINE_PATHS = ['/my-kpi', '/submission', '/history', '/team', '/approvals', '/queries', '/auto-kpi']
+const AUTO_KPI_TEST = ['E6666', 'E7777', 'E8888', 'E9999']
 
 export default function Shell() {
   const { employee, isManager, isHrAdmin, isSwAdmin, isItAdmin, desks, signOut } = useAuth()
@@ -159,6 +162,8 @@ export default function Shell() {
       ? [
           { to: '/team', label: 'My Team', icon: Users },
           { to: '/approvals', label: 'Approvals', icon: CheckSquare, badge: inbox?.total ?? 0 },
+          // KL automatic KPIs: test logins only for now (the user, 16 Dec).
+          ...(AUTO_KPI_TEST.includes((employee?.ecode ?? '').toUpperCase()) ? [{ to: '/auto-kpi', label: 'Auto KPIs', icon: Bot }] : []),
         ]
       : []),
   ]
