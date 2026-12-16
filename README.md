@@ -6,7 +6,7 @@ and scores it, and the blended result feeds appraisal and PIP decisions.
 
 This repository also carries three things every other module depends on:
 **the migrations for the shared Supabase database** (portal module registry,
-Spare, BEMMP, Digest, device check, CYRA sign-in and more), **the platform's
+BEMMP, Digest, device check, CYRA sign-in and more), **the platform's
 edge functions** (password codes, mail, web push, BEMP ticket lookup), and
 **SW Admin**, the one administration console for logins and modules across the
 platform. The database half of the portal's **Ops page** (`ops_*`, from 0227)
@@ -85,6 +85,9 @@ is one of the three public ones.
 | `RESEND_WEBHOOK_SECRET` | Supabase function secrets | **yes** | Verifies Resend's delivery webhooks (`mail-events`) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `PUSH_REMINDER_KEY` | Supabase function secrets | **yes** (private key, reminder key) | Web push (`push`) |
 | `APP_BASE_URL`, `AUTH_EMAIL_DOMAIN` | Supabase function secrets | no | Links in mail; ecode domain |
+| `EXPRESSTURN_USER`, `EXPRESSTURN_PASS` | Supabase function secrets | **yes** | `push` action `meet_ice`: the relay login Cyrix Meet calls use on 4G (signed-in test logins only) |
+| `GEMINI_API_KEY`, `GITHUB_MODELS_TOKEN` | Supabase function secrets | **yes** | `travel-bill-read`: Gemini first, GPT-4.1 on GitHub Models as fallback |
+| `SPEAKUP_INBOX_ORIGIN` | Supabase function secrets | no | `speak-up-mail`: where the inbox link points (default `https://app.cyrix.in`) |
 | `BEMP_AP_USERNAME`, `BEMP_AP_PASSWORD`, `BEMP_PVT_USERNAME`, `BEMP_PVT_PASSWORD` | Supabase function secrets | **yes** | `bemp-ticket`: Travel's BEMP ticket lookup signs in with these |
 | `SUPABASE_ACCESS_TOKEN` | GitHub Actions secret | **yes** | Deploys edge functions |
 | `SUPABASE_PROJECT_REF` | GitHub Actions variable | no | Which project the functions deploy to; defaults to the Mumbai project |
@@ -101,7 +104,7 @@ project, not only KPI's. Every module on that project reads it:
 |---|---|
 | 0001–0056 | KPI itself: employees, templates, assignments, submissions, scoring, RLS, guard triggers |
 | 0057 | Module registry: `app_modules`, `employee_modules`, `my_modules()` (the portal's tiles) |
-| 0058–0059, 0064–0079, 0100 | Spare Mapping, moved in from its own project |
+| 0058–0059, 0064–0079, 0100 | Spare Mapping, moved in from its own project; taken out of the app and the database by 0344 (14 Dec 2026, nobody used it; its code stays in Cyrix-Spare-Mapping, and `cyrix_item_master` stays, read-only, for Workplace) |
 | 0060–0062 | BEMMP, moved in from its own project |
 | 0149 | Device check and sign out from all devices |
 | 0163 onward (`*digest*`) | Cyrix Digest on the portal |
@@ -109,7 +112,7 @@ project, not only KPI's. Every module on that project reads it:
 | 0220–0222 | My Task device notifications and mail |
 | 0223 | Edge functions answer signed-in callers only |
 | 0224, 0295 | CYRA people and the CYRA observer role |
-| 0227–0241, 0298, 0300–0303, 0312, 0324 (`*ops*`) | The portal's Ops page: uptime and alerts, errors, AI usage, security, database, heartbeat, active users, module usage |
+| 0227–0241, 0298, 0300–0303, 0312, 0324, 0329–0331 (`*ops*`) | The portal's Ops page: uptime and alerts, errors, AI usage, security, database, heartbeat, active users, module usage, open-table locks and alarm, maintenance switch history |
 | 0231, 0234, 0279, 0311 | BEMMP projects, PM notifications and quotations |
 | 0232–0233, 0250, 0291 | Notifications when a module is added, and the bell per module |
 | 0239 | `open_submission()` checks who is calling (never applied; replaced by 0313) |
@@ -124,7 +127,13 @@ project, not only KPI's. Every module on that project reads it:
 | 0320 | Procurement Hub (Cyrix PI) as a module SW Admin gives per person |
 | 0321–0323, 0328 | The hidden org chart at `/org`: functions, official email, office number, `org_roster()` with photo versions |
 | 0325–0326 | A send back after a member's last day reopens the month for that day only, open until midnight |
-| 0327 | IT admins can make an inactive person active again from Edit employee |
+| 0327, 0337 | IT admins can switch a person active or inactive from Edit employee (never SW Admin, test logins or themselves) |
+| 0332–0336 | Expert Link (`/expert` on the portal, the CEL complaint log): go-live, roles engineer / manager / observer / admin, set on SW Admin's Expert Link tab |
+| 0338–0342 | Dates of birth (`employee_dob`, the employee upload needs `Date_of_Birth`) and birthdays on the portal home, live for everybody since 12 Dec; test logins' birthdays are seen only by test logins |
+| 0343 | Speak Up: a sealed ombudsperson channel (with `0343_tests.sql`) |
+| 0344 | Spare Mapping removed: its tables, people list, triggers, module row and Ops check |
+| 0345–0347 | Digest Upload: each person uploads their own file to a post, the post's desk sees who has and downloads one ZIP; Remind and Mail the missing (`upload-mail`, 20 a minute, never E1–E3) |
+| 0348–0352 | Automatic KPIs for Kerala: the CYR ID to employee code map, TM and PM tables filled from BEMMP's KL upload, figures that fill and lock the month (`/auto-kpi`, Auto on team templates); test logins only as of 16 Dec 2026 |
 | everything else from 0225 | KPI itself (core values, recalls, last days, timing, settling) |
 
 Revive Lab, Travel, My Task, Workplace and Projects keep their own prefixed
@@ -319,7 +328,10 @@ webhooks, mail, push and cron are deployed with `--no-verify-jwt`.
 
 Functions under `supabase/functions/`: `password-otp`, `push`, `notify-hr`,
 `mail-events`, `create-logins`, `task-mail`, `travel-mail`, `travel-photos`,
-`place-link`, `bemp-ticket`, `qt-mail`, `revive-mail` (Revive Lab repair-end mail, since 7 Dec 2026).
+`place-link`, `bemp-ticket`, `qt-mail`, `revive-mail` (Revive Lab repair-end mail, since 7 Dec 2026),
+`speak-up-mail` (tells the ombudsperson's mailbox a Speak Up case waits, since 12 Dec),
+`travel-bill-read` (Travel bills read again by AI every 10 minutes, Travel te_0212, since 14 Dec),
+`upload-mail` (Digest Upload reminders by mail, 0346–0347, since 14 Dec).
 
 **Migrations are deliberately not automated.** Applying them needs
 `SUPABASE_DB_URL`, which carries the database password and full write
