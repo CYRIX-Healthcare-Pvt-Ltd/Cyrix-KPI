@@ -89,6 +89,7 @@ is one of the three public ones.
 | `GEMINI_API_KEY`, `GITHUB_MODELS_TOKEN` | Supabase function secrets | **yes** | `travel-bill-read`: Gemini first, GPT-4.1 on GitHub Models as fallback |
 | `SPEAKUP_INBOX_ORIGIN` | Supabase function secrets | no | `speak-up-mail`: where the inbox link points (default `https://app.cyrix.in`) |
 | `BEMP_AP_USERNAME`, `BEMP_AP_PASSWORD`, `BEMP_PVT_USERNAME`, `BEMP_PVT_PASSWORD` | Supabase function secrets | **yes** | `bemp-ticket`: Travel's BEMP ticket lookup signs in with these |
+| `BEMP_KL_*` | Supabase function secrets | **yes** | `bemp-ticket`: Kerala tickets (plain numbers) looked up in KL's BEMP with the Purchase Hub login (since 16 Dec 2026) |
 | `SUPABASE_ACCESS_TOKEN` | GitHub Actions secret | **yes** | Deploys edge functions |
 | `SUPABASE_PROJECT_REF` | GitHub Actions variable | no | Which project the functions deploy to; defaults to the Mumbai project |
 
@@ -133,7 +134,9 @@ project, not only KPI's. Every module on that project reads it:
 | 0343 | Speak Up: a sealed ombudsperson channel (with `0343_tests.sql`) |
 | 0344 | Spare Mapping removed: its tables, people list, triggers, module row and Ops check |
 | 0345–0347 | Digest Upload: each person uploads their own file to a post, the post's desk sees who has and downloads one ZIP; Remind and Mail the missing (`upload-mail`, 20 a minute, never E1–E3) |
-| 0348–0352 | Automatic KPIs for Kerala: the CYR ID to employee code map, TM and PM tables filled from BEMMP's KL upload, figures that fill and lock the month (`/auto-kpi`, Auto on team templates); test logins only as of 16 Dec 2026 |
+| 0348–0352 | Automatic KPIs for Kerala: the CYR ID to employee code map, TM and PM tables filled from BEMMP's KL upload, figures that fill and lock the month (`/auto-kpi`, Auto on team templates); test logins only as of 16 Dec 2026; `0353_ka_cyr_suggest` suggests CYR IDs from Travel ticket visits (Accept, Move here, Skip on the CYR IDs page, SW Admin only) |
+| 0353 (`0353_birthday_addons`) | Birthday add-ons: written wishes, Hide my birthday, work anniversaries and new joiners (from `date_of_joining`; the employee upload takes an optional `Date_of_Joining`). Applied 16 Dec 2026 and live for everybody. Two files share the number 0353; both are applied |
+| 0354 | The portal bell in the top bar: common messages (sent to `/`, new modules, birthday wishes); KPI keeps `/kpi` and Rank 1s, Travel keeps `/travel` |
 | everything else from 0225 | KPI itself (core values, recalls, last days, timing, settling) |
 
 Revive Lab, Travel, My Task, Workplace and Projects keep their own prefixed
