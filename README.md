@@ -135,7 +135,7 @@ project, not only KPI's. Every module on that project reads it:
 | 0344 | Spare Mapping removed: its tables, people list, triggers, module row and Ops check |
 | 0345–0347 | Digest Upload: each person uploads their own file to a post, the post's desk sees who has and downloads one ZIP; Remind and Mail the missing (`upload-mail`, 20 a minute, never E1–E3) |
 | 0348–0352 | Automatic KPIs for Kerala: the CYR ID to employee code map, TM and PM tables filled from BEMMP's KL upload, figures that fill and lock the month (`/auto-kpi`, Auto on team templates); test logins only as of 16 Dec 2026; `0353_ka_cyr_suggest` suggests CYR IDs from Travel ticket visits (Accept, Move here, Skip on the CYR IDs page, SW Admin only) |
-| 0353 (`0353_birthday_addons`) | Birthday add-ons: written wishes, Hide my birthday, work anniversaries and new joiners (from `date_of_joining`; the employee upload takes an optional `Date_of_Joining`). **Written, not applied** as of 17 Dec 2026: the portal uses it on preview builds only |
+| 0353 (`0353_birthday_addons`) | Birthday add-ons: written wishes, Hide my birthday, work anniversaries and new joiners (from `date_of_joining`; the employee upload takes an optional `Date_of_Joining`). Applied 16 Dec 2026 and live for everybody. Two files share the number 0353; both are applied |
 | 0354 | The portal bell in the top bar: common messages (sent to `/`, new modules, birthday wishes); KPI keeps `/kpi` and Rank 1s, Travel keeps `/travel` |
 | everything else from 0225 | KPI itself (core values, recalls, last days, timing, settling) |
 
