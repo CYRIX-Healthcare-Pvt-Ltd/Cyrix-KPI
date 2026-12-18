@@ -27,7 +27,7 @@ const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 type Row = {
-  kind: 'assigned' | 'reminder' | 'project'; id: string; email: string | null; first_name: string; title: string; details: string | null
+  kind: 'assigned' | 'reminder' | 'project' | 'project_lead'; id: string; email: string | null; first_name: string; title: string; details: string | null
   due_on: string; criticality: string; remarks: string | null; by_name: string | null; by_ecode: string | null
   progress: number; reminder_no: number | null; note: string | null
 }
@@ -132,6 +132,40 @@ function projectWords(r: Row) {
   return { subject, text, html }
 }
 
+/** The lead's one summary (mt_0031; the user, 18 Dec): who got which tasks. progress = people, reminder_no = tasks. */
+function leadWords(r: Row) {
+  type T = { owner: string; title: string; priority: string; start: string | null; due: string; category: string }
+  const tasks = JSON.parse(r.details ?? '[]') as T[]
+  const n = tasks.length, people = r.progress
+  const shown = tasks.slice(0, 40)
+  const link = `${APP}/tasks/projects`
+  const tw = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
+  const subject = `${r.title} · ${tw(n, 'task', 'tasks')} sent to ${tw(people, 'person', 'people')}`
+  const lead = `${tw(n, 'task', 'tasks')} of ${r.title} went out to ${tw(people, 'person', 'people')}.`
+  const text = [`Hello ${r.first_name},`, '', lead, '', ...shown.map(t => `- ${t.owner}: ${t.title} · ${PRIORITY[t.priority]?.[0] ?? 'Medium'} · due ${shortDay(t.due)}`),
+    ...(n > shown.length ? [`… and ${n - shown.length} more`] : []), '', `Open the project: ${link}`].join('\n')
+  const td = 'padding:7px 8px;border-bottom:1px solid #EDEBE4;font-size:13px;vertical-align:top'
+  const th = 'padding:7px 8px;text-align:left;font-size:12px;font-weight:600;color:#F1EFE8'
+  const rows = shown.map((t, k) => {
+    const [pw, pc] = PRIORITY[t.priority] ?? PRIORITY.moderate
+    const first = k === 0 || shown[k - 1].owner !== t.owner
+    return `<tr style="background:${k % 2 ? '#F7F6F2' : '#ffffff'}"><td style="${td};white-space:nowrap">${first ? `<b>${esc(t.owner)}</b>` : ''}</td><td style="${td}">${esc(t.title)}${t.category ? `<div style="color:#888780;font-size:12px">${esc(t.category)}</div>` : ''}</td><td style="${td};color:${pc};font-weight:600">${pw}</td><td style="${td};white-space:nowrap"><b>${shortDay(t.due)}</b></td></tr>`
+  }).join('')
+  const html = `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#F1EFE8;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #D3D1C7;border-radius:12px;padding:24px">
+  <div style="font-size:20px;font-weight:600;letter-spacing:1px;margin-bottom:18px">CYRI<span style="color:#E30613">X</span> <span style="font-size:12px;font-weight:400;color:#888780;letter-spacing:0">My Task</span></div>
+  <p style="margin:0 0 6px;font-size:15px">Hello ${esc(r.first_name)},</p>
+  <p style="margin:0 0 14px;font-size:15px;color:#5F5E5A"><b style="color:#2C2C2A">${tw(n, 'task', 'tasks')}</b> of <b style="color:#2C2C2A">${esc(r.title)}</b> went out to <b style="color:#2C2C2A">${tw(people, 'person', 'people')}</b>.${r.remarks ? ` Go-live ${shortDay(r.remarks)}.` : ''}</p>
+  <table style="width:100%;border-collapse:collapse;border:1px solid #D3D1C7;margin-bottom:18px">
+    <tr bgcolor="#2C2C2A" style="background:#2C2C2A"><th style="${th}">Owner</th><th style="${th}">Task</th><th style="${th}">Priority</th><th style="${th}">Due</th></tr>
+    ${rows}
+    ${n > shown.length ? `<tr><td colspan="4" style="padding:7px 8px;font-size:13px;color:#888780">… and ${n - shown.length} more in the project</td></tr>` : ''}
+  </table>
+  <a href="${link}" style="display:inline-block;background:#2C2C2A;color:#F1EFE8;text-decoration:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600">Open the project</a>
+</div></body></html>`
+  return { subject, text, html }
+}
+
 Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   if (req.headers.get('x-push-key') !== Deno.env.get('PUSH_REMINDER_KEY')) return json({ error: 'Not allowed' }, 403)
@@ -144,7 +178,7 @@ Deno.serve(async req => {
   for (const [i, r] of rows.entries()) {
     if (!r.email) { noAddress++; await db.rpc('task_mail_failed', { p_id: r.id, p_error: 'No work email on the employee record' }); continue }
     try {
-      await sendMail(db as never, { to: [r.email], ...(r.kind === 'project' ? projectWords(r) : words(r)) })
+      await sendMail(db as never, { to: [r.email], ...(r.kind === 'project' ? projectWords(r) : r.kind === 'project_lead' ? leadWords(r) : words(r)) })
       sent++
     } catch (e) {
       failed++
