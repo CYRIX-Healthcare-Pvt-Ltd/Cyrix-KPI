@@ -168,7 +168,7 @@ function FoundLog() {
                 <span className={clsx('badge shrink-0', r.corrected_at ? 'bg-green-100 text-green-800' : 'bg-cyrixRed-100 text-cyrixRed-900')}>{r.corrected_at ? `Corrected ${stamp(r.corrected_at)}` : 'Open'}</span>
               </div>
               <p className="font-medium text-ink-900">{r.name} <span className="text-xs font-normal text-ink-500">{r.ecode}</span></p>
-              <p className="break-words text-ink-800">{r.detail}</p>
+              <p className="whitespace-pre-line break-words text-ink-800">{r.detail}</p>
               <p className="text-xs text-ink-500">{dayText(r.day)}{r.claim ? ` · ${r.claim}` : ''} · found {stamp(r.found_at)}</p>
             </div>
           ))}
@@ -181,7 +181,7 @@ function FoundLog() {
                 <tr key={i} className="border-t border-ink-100 align-top">
                   <td className="whitespace-nowrap px-3 py-2">{r.name} ({r.ecode})</td>
                   <td className={clsx('whitespace-nowrap px-3 py-2 text-xs font-semibold', r.weight === 'red' ? 'text-cyrixRed-700' : 'text-amber-700')}>{LABEL[r.kind] ?? r.kind}</td>
-                  <td className="px-3 py-2 text-ink-800">{r.detail}</td>
+                  <td className="whitespace-pre-line px-3 py-2 text-ink-800">{r.detail}</td>
                   <td className="whitespace-nowrap px-3 py-2">{dayText(r.day)}</td>
                   <td className="whitespace-nowrap px-3 py-2">{r.claim ?? '—'}</td>
                   <td className="whitespace-nowrap px-3 py-2">{stamp(r.found_at)}</td>
@@ -318,7 +318,7 @@ function WatchNow() {
                           <span className={clsx('mt-1.5 h-2 w-2 shrink-0 rounded-full', DOT[s.weight])} />
                           <div className="min-w-0">
                             <p className={clsx('text-xs font-semibold', s.weight === 'red' ? 'text-cyrixRed-700' : s.weight === 'amber' ? 'text-amber-700' : 'text-ink-600')}>{LABEL[s.kind]}</p>
-                            <p className="break-words text-ink-800">{s.detail}</p>
+                            <p className="whitespace-pre-line break-words text-ink-800">{s.detail}</p>
                             {s.point && <PlaceLine lat={s.point.lat} lng={s.point.lng} what={POINT[s.kind] ?? 'Place'} />}
                             <p className="text-xs text-ink-500">{dayText(s.day)}{s.status ? ` · ${s.claim ?? STATUS[s.status] ?? s.status}${s.claim && s.status ? ` (${STATUS[s.status] ?? s.status})` : ''}` : ''}</p>
                           </div>
