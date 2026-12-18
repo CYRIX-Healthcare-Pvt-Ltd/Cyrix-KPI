@@ -14,62 +14,33 @@ type Item = {
 const SECTION: Record<string, string> = { job_role: 'Job Role', core_values: 'Core Values', esms: 'ESMS' }
 const ORDER: Record<string, number> = { job_role: 0, esms: 1, core_values: 2 }
 
-async function load(managerId: string, fy: string) {
+/** Through team_kpi_export (0355): a manager's own row rules show only their direct reports. */
+async function load(fy: string, direct: boolean) {
   const { supabase } = await import('@/lib/supabase')
-  // Everybody active, then the line below this manager walked from reporting_manager_id, every level.
-  const all: Employee[] = []
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('employees').select('*').eq('is_active', true).order('id').range(from, from + 999)
-    if (error) throw new Error(error.message)
-    all.push(...(data as Employee[]))
-    if (!data || data.length < 1000) break
-  }
-  const under = new Map<string, Employee[]>()
-  for (const e of all) if (e.reporting_manager_id) under.set(e.reporting_manager_id, [...(under.get(e.reporting_manager_id) ?? []), e])
-  const emps: Employee[] = [], seen = new Set([managerId])
-  for (let q = [managerId]; q.length; ) {
-    const next: string[] = []
-    for (const id of q) for (const e of under.get(id) ?? []) if (!seen.has(e.id)) { seen.add(e.id); emps.push(e); next.push(e.id) }
-    q = next
-  }
-  const asg: KpiAssignment[] = [], items: Item[] = []
-  const people = emps.map(e => e.id)
-  for (let i = 0; i < people.length; i += 150) {
-    const { data, error } = await supabase.from('kpi_assignments').select('*').in('employee_id', people.slice(i, i + 150)).eq('financial_year', fy)
-    if (error) throw new Error(error.message)
-    asg.push(...(data as KpiAssignment[]))
-  }
-  const aIds = asg.map(a => a.id)
-  for (let i = 0; i < aIds.length; i += 150) {
-    for (let from = 0; ; from += 1000) {
-      const { data, error: e } = await supabase.from('kpi_assignment_items').select('*')
-        .in('assignment_id', aIds.slice(i, i + 150)).order('assignment_id').order('sort_order').order('id').range(from, from + 999)
-      if (e) throw new Error(e.message)
-      items.push(...(data as Item[]))
-      if (!data || data.length < 1000) break
-    }
-  }
-  return { emps, asg, items }
+  const { data, error } = await supabase.rpc('team_kpi_export', { p_fy: fy, p_direct: direct })
+  if (error) throw new Error(error.message)
+  const d = (data ?? {}) as { people?: Employee[]; assignments?: KpiAssignment[]; items?: Item[] }
+  return { emps: d.people ?? [], asg: d.assignments ?? [], items: d.items ?? [] }
 }
 
-export async function exportTeamKpis(managerId: string, fy: string) {
-  const [{ default: ExcelJS }, d] = await Promise.all([import('exceljs'), load(managerId, fy)])
+export async function exportTeamKpis(fy: string, direct: boolean) {
+  const [{ default: ExcelJS }, d] = await Promise.all([import('exceljs'), load(fy, direct)])
   const buf = await buildTeamKpiWorkbook(ExcelJS, d.emps, d.asg, d.items, fy)
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Team KPI FY ${fy}.xlsx`
+  a.download = `${direct ? 'Direct reportees' : 'Full team'} KPI FY ${fy}.xlsx`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
 /** The workbook itself, apart from the download, so it can be checked on real rows. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function buildTeamKpiWorkbook(ExcelJS: any, emps: Employee[], asg: KpiAssignment[], items: Item[], fy: string) {
+export async function buildTeamKpiWorkbook(ExcelJS: any, emps: Pick<Employee, 'id' | 'designation' | 'function_name'>[], asg: KpiAssignment[], items: Item[], fy: string) {
   const asgOf = new Map(asg.map(a => [a.employee_id, a]))
   const itemsOf = new Map<string, Item[]>()
   for (const it of items) itemsOf.set(it.assignment_id, [...(itemsOf.get(it.assignment_id) ?? []), it])
-  const byFn = new Map<string, Employee[]>()
+  const byFn = new Map<string, typeof emps>()
   for (const e of emps) { const f = (e.function_name ?? '').trim() || 'Other'; byFn.set(f, [...(byFn.get(f) ?? []), e]) }
 
   const wb = new ExcelJS.Workbook()

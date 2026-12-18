@@ -133,12 +133,12 @@ export default function TeamTemplates() {
   // Download all (18 Dec): the whole KPI of everybody below this person, a sheet per function.
   const { employee: me } = useAuth()
   const [downloading, setDownloading] = useState(false)
-  const downloadAll = async () => {
-    setDownloading(true); setError(null)
+  const [askWhich, setAskWhich] = useState(false)
+  const downloadAll = async (direct: boolean) => {
+    setAskWhich(false); setDownloading(true); setError(null)
     try {
-      if (!me) return
       const { exportTeamKpis } = await import('@/lib/exportTemplates')
-      await exportTeamKpis(me.id, fy)
+      await exportTeamKpis(fy, direct)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not download the templates.')
     } finally { setDownloading(false) }
@@ -273,9 +273,17 @@ export default function TeamTemplates() {
         {!editing && (
           <div className="flex shrink-0 flex-wrap gap-2">
             {me && (
-              <button onClick={() => void downloadAll()} disabled={downloading} className="btn-secondary">
-                {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download all
-              </button>
+              <div className="relative">
+                <button onClick={() => setAskWhich(o => !o)} disabled={downloading} className="btn-secondary" aria-expanded={askWhich}>
+                  {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download all
+                </button>
+                {askWhich && (
+                  <div className="absolute right-0 top-full z-20 mt-1 w-52 overflow-hidden rounded-lg border border-ink-200 bg-surface shadow-lg">
+                    <button onClick={() => void downloadAll(true)} className="block w-full px-3 py-2.5 text-left text-sm text-ink-800 hover:bg-ink-50">My direct reportees</button>
+                    <button onClick={() => void downloadAll(false)} className="block w-full border-t border-ink-100 px-3 py-2.5 text-left text-sm text-ink-800 hover:bg-ink-50">Full team</button>
+                  </div>
+                )}
+              </div>
             )}
             <button onClick={() => fileRef.current?.click()} className="btn-secondary">
               <Upload className="h-4 w-4" /> New from Excel
