@@ -27,7 +27,7 @@ const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 type Row = {
-  kind: 'assigned' | 'reminder'; id: string; email: string | null; first_name: string; title: string; details: string | null
+  kind: 'assigned' | 'reminder' | 'project'; id: string; email: string | null; first_name: string; title: string; details: string | null
   due_on: string; criticality: string; remarks: string | null; by_name: string | null; by_ecode: string | null
   progress: number; reminder_no: number | null; note: string | null
 }
@@ -48,10 +48,12 @@ function words(r: Row) {
   const [crit, bg, ink] = CRIT[r.criticality] ?? CRIT.moderate
   const late = overdueDays(r.due_on)
   const reminder = r.kind === 'reminder'
-  const subject = reminder
+  // A project task handed on (mt_0029): said as who passed it.
+  const passer = !reminder && r.remarks?.startsWith('Passed by ') ? r.remarks.slice(10).split(' · ')[0] : null
+  const subject = passer ? `${passer.split(' ')[0]} passed you a task · ${r.title} · due ${shortDay(r.due_on)}` : reminder
     ? `Reminder ${r.reminder_no ?? 1} from ${by} · ${r.title} · ${late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : `due ${shortDay(r.due_on)}`}`
     : `New task from ${by} · ${r.title} · due ${shortDay(r.due_on)}`
-  const lead = reminder ? `${by} has sent you a reminder about this task.` : `${by} has assigned you a task.`
+  const lead = passer ? `${passer} has passed you a task. ${by} approves it.` : reminder ? `${by} has sent you a reminder about this task.` : `${by} has assigned you a task.`
   const link = `${APP}/tasks/my-task`
   const lines: Array<[string, string, string?]> = reminder
     ? [['Due date', `<b>${longDay(r.due_on)}</b>`, longDay(r.due_on)],
@@ -69,20 +71,64 @@ function words(r: Row) {
     !reminder && r.remarks ? `Remarks: ${r.remarks}` : '', '', `Open My Task: ${link}`,
   ].filter((l, i, arr) => l !== '' || arr[i - 1] !== '').join('\n')
   const row = (k: string, v: string) => `<tr><td style="color:#888780;padding:3px 0;width:110px;font-size:13px">${k}</td><td style="padding:3px 0;font-size:13px">${v}</td></tr>`
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#F1EFE8;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
-<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #D3D1C7;border-radius:12px;padding:24px">
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#F1EFE8;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#F1EFE8"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #D3D1C7;border-radius:12px"><tr><td style="padding:24px;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
   <div style="font-size:20px;font-weight:600;letter-spacing:1px;margin-bottom:18px">CYRI<span style="color:#E30613">X</span> <span style="font-size:12px;font-weight:400;color:#888780;letter-spacing:0">My Task</span></div>
   <p style="margin:0 0 6px;font-size:15px">Hello ${esc(r.first_name)},</p>
   <p style="margin:0 0 16px;font-size:15px;color:#5F5E5A">${esc(lead)}${reminder ? ` <span style="background:#EEEDFE;color:#3C3489;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600">Reminder ${r.reminder_no ?? 1}</span>` : ''}</p>
-  ${reminder && r.note ? `<div style="background:#EEEDFE;color:#26215C;border-radius:8px;padding:9px 12px;font-size:14px;margin-bottom:12px;white-space:pre-wrap"><b>${esc(by)}</b> · ${esc(r.note)}</div>` : ''}
-  <div style="border:1px solid #D3D1C7;border-radius:10px;padding:14px 16px;margin-bottom:18px">
+  ${reminder && r.note ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px"><tr><td bgcolor="#EEEDFE" style="background:#EEEDFE;color:#26215C;border-radius:8px;padding:9px 12px;font-size:14px;white-space:pre-wrap"><b>${esc(by)}</b> · ${esc(r.note)}</td></tr></table>` : ''}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #D3D1C7;border-radius:10px"><tr><td style="padding:14px 16px">
     <p style="margin:0 0 4px;font-size:16px;font-weight:600">${esc(r.title)}</p>
     ${r.details ? `<p style="margin:0 0 12px;font-size:14px;color:#5F5E5A;white-space:pre-wrap">${esc(r.details)}</p>` : ''}
     <table style="width:100%;border-collapse:collapse">${lines.map(([k, v]) => row(k, v)).join('')}</table>
-    ${!reminder && r.remarks ? `<div style="margin-top:12px;background:#E1F5EE;color:#085041;border-radius:8px;padding:9px 12px;font-size:13px;white-space:pre-wrap"><b>Remarks</b> · ${esc(r.remarks)}</div>` : ''}
-  </div>
-  <a href="${link}" style="display:inline-block;background:#2C2C2A;color:#F1EFE8;text-decoration:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600">Open My Task</a>
-</div></body></html>`
+    ${!reminder && r.remarks ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px"><tr><td bgcolor="#E1F5EE" style="background:#E1F5EE;color:#085041;border-radius:8px;padding:9px 12px;font-size:13px;white-space:pre-wrap"><b>Remarks</b> · ${esc(r.remarks)}</td></tr></table>` : ''}
+  </td></tr></table>
+  <div style="height:18px;line-height:18px;font-size:1px">&nbsp;</div>
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#2C2C2A" style="background:#2C2C2A;border-radius:8px;padding:10px 18px"><a href="${link}" style="color:#F1EFE8;text-decoration:none;font-size:14px;font-weight:600;font-family:Segoe UI,Arial,sans-serif">Open My Task</a></td></tr></table>
+</td></tr></table>
+</td></tr></table></body></html>`
+  return { subject, text, html }
+}
+
+/**
+ * Project tasks given together (mt_0029; the user, 18 Dec: "amal will get all tasks to him in single mail"): one mail per
+ * person per project. title = project, details = the tasks (JSON), reminder_no = how many, remarks = go-live.
+ */
+const PRIORITY: Record<string, [string, string]> = { critical: ['High', '#A32D2D'], moderate: ['Medium', '#2C2C2A'], non_critical: ['Low', '#5F5E5A'] }
+function projectWords(r: Row) {
+  type T = { title: string; details: string | null; priority: string; start: string | null; due: string; category: string }
+  const tasks = JSON.parse(r.details ?? '[]') as T[]
+  const n = tasks.length
+  const by = (r.by_name ?? 'The project lead').split(' ')[0]
+  const shown = tasks.slice(0, 10)
+  const subject = `${r.title} · ${n} ${n === 1 ? 'task' : 'tasks'} from ${by}`
+  const link = `${APP}/tasks/my-task`
+  const lead = `${r.by_name ?? by} has given you ${n} ${n === 1 ? 'task' : 'tasks'} in the project ${r.title}.`
+  const text = [`Hello ${r.first_name},`, '', lead, ...(r.remarks ? [`Go-live: ${longDay(r.remarks)}`] : []), '',
+    ...shown.map(t => `- ${t.title} · ${PRIORITY[t.priority]?.[0] ?? 'Medium'} · ${t.start ? shortDay(t.start) + ' to ' : ''}due ${shortDay(t.due)}`),
+    ...(n > shown.length ? [`… and ${n - shown.length} more`] : []), '', `Open My Task: ${link}`].join('\n')
+  const td = 'padding:7px 8px;border-bottom:1px solid #EDEBE4;font-size:13px;vertical-align:top'
+  const rows = shown.map((t, k) => {
+    const [pw, pc] = PRIORITY[t.priority] ?? PRIORITY.moderate
+    return `<tr style="background:${k % 2 ? '#F7F6F2' : '#ffffff'}"><td style="${td}"><b>${esc(t.title)}</b>${t.category ? `<div style="color:#888780;font-size:12px">${esc(t.category)}</div>` : ''}${t.details ? `<div style="color:#5F5E5A;font-size:12px;white-space:pre-wrap">${esc(t.details)}</div>` : ''}</td><td style="${td};color:${pc};font-weight:600">${pw}</td><td style="${td};white-space:nowrap">${t.start ? shortDay(t.start) : '—'}</td><td style="${td};white-space:nowrap"><b>${shortDay(t.due)}</b></td></tr>`
+  }).join('')
+  const th = 'padding:7px 8px;text-align:left;font-size:12px;font-weight:600'
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#F1EFE8;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#F1EFE8"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #D3D1C7;border-radius:12px"><tr><td style="padding:24px;font-family:Segoe UI,Arial,sans-serif;color:#2C2C2A">
+  <div style="font-size:20px;font-weight:600;letter-spacing:1px;margin-bottom:18px">CYRI<span style="color:#E30613">X</span> <span style="font-size:12px;font-weight:400;color:#888780;letter-spacing:0">My Task</span></div>
+  <p style="margin:0 0 6px;font-size:15px">Hello ${esc(r.first_name)},</p>
+  <p style="margin:0 0 14px;font-size:15px;color:#5F5E5A">${esc(r.by_name ?? by)} has given you <b style="color:#2C2C2A">${n} ${n === 1 ? 'task' : 'tasks'}</b> in the project <b style="color:#2C2C2A">${esc(r.title)}</b>.</p>
+  <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:13px"><tr bgcolor="#F1EFE8" style="background:#F1EFE8"><td style="padding:7px 8px;color:#888780">Project lead</td><td style="padding:7px 8px">${esc(r.by_name ?? by)}${r.by_ecode ? ' · ' + esc(r.by_ecode) : ''}</td>${r.remarks ? `<td style="padding:7px 8px;color:#888780">Go-live</td><td style="padding:7px 8px">${shortDay(r.remarks)}</td>` : ''}</tr></table>
+  <table style="width:100%;border-collapse:collapse;border:1px solid #D3D1C7;margin-bottom:18px">
+    <tr bgcolor="#2C2C2A" style="background:#2C2C2A;color:#F1EFE8"><th style="${th};color:#F1EFE8">Task</th><th style="${th};color:#F1EFE8">Priority</th><th style="${th};color:#F1EFE8">Start</th><th style="${th};color:#F1EFE8">Due</th></tr>
+    ${rows}
+    ${n > shown.length ? `<tr><td colspan="4" style="padding:7px 8px;font-size:13px;color:#888780">… and ${n - shown.length} more in My Task</td></tr>` : ''}
+  </table>
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#2C2C2A" style="background:#2C2C2A;border-radius:8px;padding:10px 18px"><a href="${link}" style="color:#F1EFE8;text-decoration:none;font-size:14px;font-weight:600;font-family:Segoe UI,Arial,sans-serif">Open My Task</a></td></tr></table>
+</td></tr></table>
+</td></tr></table></body></html>`
   return { subject, text, html }
 }
 
@@ -98,7 +144,7 @@ Deno.serve(async req => {
   for (const [i, r] of rows.entries()) {
     if (!r.email) { noAddress++; await db.rpc('task_mail_failed', { p_id: r.id, p_error: 'No work email on the employee record' }); continue }
     try {
-      await sendMail(db as never, { to: [r.email], ...words(r) })
+      await sendMail(db as never, { to: [r.email], ...(r.kind === 'project' ? projectWords(r) : words(r)) })
       sent++
     } catch (e) {
       failed++

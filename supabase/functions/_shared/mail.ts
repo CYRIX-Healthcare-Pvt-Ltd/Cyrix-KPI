@@ -209,6 +209,7 @@ async function viaResend(db: Db, mail: Mail): Promise<Sent> {
 
 /** Graph if it is configured, Resend if it is not — or if Graph refuses. */
 export async function sendMail(db: Db, mail: Mail): Promise<Sent> {
+  if (mail.html) mail = { ...mail, html: outlookSafe(mail.html) }
   if (!graphConfigured()) return viaResend(db, mail)
 
   try {
@@ -222,4 +223,50 @@ export async function sendMail(db: Db, mail: Mail): Promise<Sent> {
     const sent = await viaResend(db, mail)
     return { ...sent, note }
   }
+}
+
+/**
+ * Outlook on Windows draws mail with Word, which ignores a div's padding, width and rounded corners and an inline-block
+ * link's padding — boxes fell apart into strips (Sunil's My Task mail, Revive Lab's repaired mail; the user, 18 Dec).
+ * Every mail passes through here: each <div> becomes a one-cell table (padding and background on the cell, width and
+ * centring on the table) and each inline-block button link becomes a table cell. Browsers and phones draw it the same.
+ */
+const decl = (style: string) => style.split(';').map(s => s.trim()).filter(Boolean).map(s => [s.slice(0, s.indexOf(':')).trim().toLowerCase(), s.slice(s.indexOf(':') + 1).trim()] as [string, string])
+const bgOf = (d: Array<[string, string]>) => d.find(([k]) => k === 'background' || k === 'background-color')?.[1].match(/#[0-9a-f]{3,6}\b/i)?.[0]
+export function outlookSafe(html: string): string {
+  if (!html) return html
+  // Only when every <div> is a plain one, so the swap stays balanced.
+  const opens = html.match(/<div[\s>]/gi)?.length ?? 0
+  const plain = html.match(/<div(\s+style="[^"]*")?\s*>/gi)?.length ?? 0
+  const closes = html.match(/<\/div>/gi)?.length ?? 0
+  const divsOk = opens === plain && opens === closes
+  let out = !divsOk ? html : html.replace(/<div(\s+style="([^"]*)")?\s*>/gi, (_m, _s, style = '') => {
+    const d = decl(style)
+    const outer = d.filter(([k]) => k.startsWith('margin') || k === 'max-width')
+    const inner = d.filter(([k]) => !(k.startsWith('margin') || k === 'max-width'))
+    const max = d.find(([k]) => k === 'max-width')?.[1].match(/^(\d+)px$/)?.[1]
+    const centre = d.some(([k, v]) => k === 'margin' && /\bauto\b/.test(v))
+    const tStyle = [...outer.filter(([k]) => !(k === 'margin' && centre)), ...(max ? [['width', '100%'] as [string, string]] : [])].map(([k, v]) => `${k}:${v}`).join(';')
+    const bg = bgOf(inner)
+    return `<table role="presentation" width="${max ?? '100%'}" cellpadding="0" cellspacing="0" border="0"${centre ? ' align="center"' : ''} style="border-collapse:separate;${tStyle}"><tr><td${bg ? ` bgcolor="${bg}"` : ''}${inner.length ? ` style="${inner.map(([k, v]) => `${k}:${v}`).join(';')}"` : ''}>`
+  }).replace(/<\/div>/gi, '</td></tr></table>')
+  out = out.replace(/<a\s+([^>]*?)style="([^"]*display:\s*inline-block[^"]*)"([^>]*)>([\s\S]*?)<\/a>/gi, (_m, pre, style, post, text) => {
+    const d = decl(style)
+    const box = new Set(['background', 'background-color', 'padding', 'border-radius', 'border'])
+    const cell = d.filter(([k]) => box.has(k))
+    const wrap = d.filter(([k]) => k.startsWith('margin'))
+    const link = d.filter(([k]) => !box.has(k) && !k.startsWith('margin') && k !== 'display')
+    const bg = bgOf(cell)
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;${wrap.map(([k, v]) => `${k}:${v}`).join(';')}"><tr><td${bg ? ` bgcolor="${bg}"` : ''} style="${cell.map(([k, v]) => `${k}:${v}`).join(';')}"><a ${pre}style="${link.map(([k, v]) => `${k}:${v}`).join(';')};font-family:Segoe UI,Arial,sans-serif"${post}>${text}</a></td></tr></table>`
+  })
+  // Cells: Word wants the shade as bgcolor and the font on every cell, or falls back to Times-like defaults.
+  out = out.replace(/<(td|th|p)(\s[^>]*)?>/gi, (m, tag, attrs = '') => {
+    const st = attrs.match(/style="([^"]*)"/i)?.[1] ?? ''
+    const bg = tag.toLowerCase() !== 'p' && !/bgcolor=/i.test(attrs) ? bgOf(decl(st)) : undefined
+    const font = /font-family/i.test(st) ? '' : 'font-family:Segoe UI,Arial,sans-serif;'
+    if (!bg && !font) return m
+    const withStyle = /style="/i.test(attrs) ? attrs.replace(/style="/i, `style="${font}`) : `${attrs} style="${font}"`
+    return `<${tag}${bg ? ` bgcolor="${bg}"` : ''}${withStyle}>`
+  })
+  return out
 }
