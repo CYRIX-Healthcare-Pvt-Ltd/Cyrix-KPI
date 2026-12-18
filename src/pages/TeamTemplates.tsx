@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   ArrowLeft, Plus, Upload, Trash2, Pencil, Save, X, FileSpreadsheet,
-  Users, Building2, Info, UserPlus, Check, AlertTriangle, Search,
+  Users, Building2, Info, UserPlus, Check, AlertTriangle, Search, Download, Loader2,
 } from 'lucide-react'
 import {
   useVisibleTemplates, useTemplateItems, useSaveTemplate,
@@ -12,6 +12,7 @@ import {
   type AssignOutcome, type TemplateReach,
 } from '@/lib/queries'
 import { parseEcodes } from '@/lib/ecodes'
+import { useAuth } from '@/contexts/AuthContext'
 import { currentReportingMonth } from '@/lib/fy'
 import {
   findDuplicate, displayTemplateName, templateLabels, freeName, type ComparableRow,
@@ -128,6 +129,20 @@ export default function TeamTemplates() {
   const labels = useMemo(() => templateLabels(templates ?? []), [templates])
 
   const mine = shown.filter(t => t.is_mine)
+
+  // Download all (18 Dec): the whole KPI of everybody below this person, a sheet per function.
+  const { employee: me } = useAuth()
+  const [downloading, setDownloading] = useState(false)
+  const downloadAll = async () => {
+    setDownloading(true); setError(null)
+    try {
+      if (!me) return
+      const { exportTeamKpis } = await import('@/lib/exportTemplates')
+      await exportTeamKpis(me.id, fy)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not download the templates.')
+    } finally { setDownloading(false) }
+  }
   const company = shown.filter(t => t.is_company)
 
   /** Everything that is not mine and not HR's: one group, one format. */
@@ -257,6 +272,11 @@ export default function TeamTemplates() {
         </div>
         {!editing && (
           <div className="flex shrink-0 flex-wrap gap-2">
+            {me && (
+              <button onClick={() => void downloadAll()} disabled={downloading} className="btn-secondary">
+                {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download all
+              </button>
+            )}
             <button onClick={() => fileRef.current?.click()} className="btn-secondary">
               <Upload className="h-4 w-4" /> New from Excel
             </button>
