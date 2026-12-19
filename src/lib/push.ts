@@ -36,7 +36,11 @@ const b64 = (s: string) => {
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
-  const reg = await navigator.serviceWorker.register('/push-sw.js', { scope: '/' })
+  // The worker already there kept as it is: /push-sw.js?offline=1 also keeps the offline copy (portal lib/offline, 19 Dec).
+  const cur = await navigator.serviceWorker.getRegistration('/')
+  const script = cur?.active?.scriptURL ?? cur?.waiting?.scriptURL ?? cur?.installing?.scriptURL
+  const url = script && new URL(script).pathname === '/push-sw.js' ? new URL(script).pathname + new URL(script).search : '/push-sw.js'
+  const reg = await navigator.serviceWorker.register(url, { scope: '/' })
   if (reg.active) return reg
   const w = reg.installing ?? reg.waiting
   await new Promise<void>(res => {
